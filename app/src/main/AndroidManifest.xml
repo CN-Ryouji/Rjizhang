@@ -1,0 +1,341 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <uses-sdk tools:overrideLibrary="top.yukonga.miuix.kmp.blur" />
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Android 9 及以下导出到公共 Documents 目录所需；Android 10+ 走 MediaStore 无需此权限。 -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
+
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <uses-permission android:name="android.permission.USE_FINGERPRINT" />
+
+    <uses-permission android:name="android.permission.RECEIVE_SMS" />
+    <uses-permission android:name="android.permission.READ_SMS" />
+
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+    </queries>
+
+    <application
+        android:name="com.oentap.ledger.app.App"
+        android:allowBackup="false"
+        android:icon="@mipmap/oentap"
+        android:label="@string/app_name"
+        android:largeHeap="true"
+        android:roundIcon="@mipmap/oentap"
+        android:supportsRtl="false"
+        android:theme="@style/Theme.OenTap"
+        android:usesCleartextTraffic="true">
+
+        <activity
+            android:name="com.oentap.ledger.startup.StartupActivity"
+            android:exported="true"
+            android:screenOrientation="portrait"
+            android:theme="@style/StartupTheme">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name="com.oentap.ledger.main.MainActivity"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:screenOrientation="portrait" />
+        <activity
+            android:name="com.oentap.ledger.main.entry.DetailCreateActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:windowSoftInputMode="adjustResize" android:label="@string/app_name" />
+        <activity android:name="com.oentap.ledger.detail.DetailListActivity" android:exported="false" android:screenOrientation="portrait" />
+        <activity android:name="com.oentap.ledger.detail.DetailBatchEditActivity" android:exported="false" android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize" />
+        <activity android:name="com.oentap.ledger.misc.PhotoCropActivity" android:exported="false" android:screenOrientation="portrait" />
+        <activity android:name="com.oentap.ledger.voice.VoiceEntryActivity" android:exported="false" android:screenOrientation="portrait" android:theme="@style/Theme.OenTap.Transparent" />
+        <!-- UCrop 的 AAR manifest 没有合并进来（工程里手工拷了它的资源但缺 Activity 声明），
+             不显式声明的话 startActivity 会抛 ActivityNotFoundException，相册选图后直接失败。 -->
+        <activity
+            android:name="com.yalantis.ucrop.UCropActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:theme="@style/Theme.AppCompat.Light.NoActionBar" />
+        <activity android:name="com.oentap.ledger.detail.search.SearchActivity" android:exported="false" android:launchMode="singleTop" android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize" android:label="@string/app_name" />
+        <activity android:name="com.oentap.ledger.detail.RecycleActivity" android:exported="false" android:screenOrientation="portrait" />
+        <activity android:name="com.oentap.ledger.account.AccountTypeSelectActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/account_type_select" />
+    <activity android:name="com.oentap.ledger.account.AccountBankSelectActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/account_type_select" />
+        <activity android:name="com.oentap.ledger.account.AccountEditActivity" android:exported="false" android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize" />
+        <activity android:name="com.oentap.ledger.account.AccountDetailActivity" android:exported="false" android:screenOrientation="portrait" />
+        <activity android:name="com.oentap.ledger.setting.SettingActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/menu_setting" />
+        <activity android:name="com.oentap.ledger.setting.ThemeSettingActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/setting_display" />
+        <activity android:name="com.oentap.ledger.setting.HomeSettingActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/setting_home_data" />
+        <activity android:name="com.oentap.ledger.setting.CreateSettingActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/setting_create_title" />
+        <activity android:name="com.oentap.ledger.setting.DetailSettingActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/setting_create_title2" />
+        <activity android:name="com.oentap.ledger.setting.BookSettingActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/setting_book" />
+        <activity android:name="com.oentap.ledger.setting.ChartSettingActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/setting_chart" />
+        <activity android:name="com.oentap.ledger.setting.NotifySettingActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/setting_notify_activity" />
+        <activity android:name="com.oentap.ledger.setting.MoreSettingActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/setting_app_more" />
+        <activity android:name="com.oentap.ledger.setting.PrivacySettingActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/setting_lock" />
+        <activity android:name="com.oentap.ledger.setting.PasswordActivity" android:exported="false" android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize" />
+        <activity android:name="com.oentap.ledger.setting.GestureLockActivity" android:exported="false" android:screenOrientation="portrait" />
+        <activity android:name="com.oentap.ledger.setting.AboutActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/setting_contact" />
+        <activity android:name="com.oentap.ledger.setting.FontScaleActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/setting_font_scale" />
+        <activity android:name="com.oentap.ledger.setting.FeatureSettingActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/setting_feature" />
+        <activity android:name="com.oentap.ledger.setting.DetailStyleActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/setting_detail_style" />
+        <activity android:name="com.oentap.ledger.setting.BxSettingActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/setting_bx" />
+        <activity android:name="com.oentap.ledger.setting.LinkSettingActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/setting_link" />
+        <activity android:name="com.oentap.ledger.manage.CategoryManageActivity" android:exported="false" android:screenOrientation="portrait" />
+        <activity android:name="com.oentap.ledger.manage.CategoryEditActivity" android:exported="false" android:screenOrientation="portrait" android:windowSoftInputMode="adjustNothing" />
+        <activity android:name="com.oentap.ledger.manage.BigTypeSelectActivity" android:exported="false" android:screenOrientation="portrait" />
+        <activity android:name="com.oentap.ledger.manage.SubCategoryManageActivity" android:exported="false" android:screenOrientation="portrait" />
+        <activity android:name="com.oentap.ledger.manage.SubCategoryEditActivity" android:exported="false" android:screenOrientation="portrait" android:windowSoftInputMode="adjustNothing" />
+        <activity android:name="com.oentap.ledger.manage.TagManageActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/setting_tag" />
+        <activity android:name="com.oentap.ledger.manage.TagEditActivity" android:exported="false" android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize" />
+        <activity android:name="com.oentap.ledger.manage.TagGroupEditActivity" android:exported="false" android:screenOrientation="portrait" android:windowSoftInputMode="adjustNothing" />
+        <activity android:name="com.oentap.ledger.manage.ShopManageActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/setting_shop" />
+        <activity android:name="com.oentap.ledger.manage.ShopEditActivity" android:exported="false" android:screenOrientation="portrait" android:windowSoftInputMode="adjustNothing" />
+        <activity android:name="com.oentap.ledger.manage.ShopGroupEditActivity" android:exported="false" android:screenOrientation="portrait" android:windowSoftInputMode="adjustNothing" />
+        <activity android:name="com.oentap.ledger.manage.MemberManageActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/setting_member" />
+        <activity android:name="com.oentap.ledger.manage.MemberEditActivity" android:exported="false" android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize" />
+        <activity android:name="com.oentap.ledger.manage.BookManageActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/book_title" />
+        <activity android:name="com.oentap.ledger.manage.BookEditActivity" android:exported="false" android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize" android:label="@string/book_add" />
+        <activity android:name="com.oentap.ledger.manage.DetailActionConfigActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/detail_action_title" />
+        <activity android:name="com.oentap.ledger.chart.ChartListActivity" android:exported="false" android:screenOrientation="portrait" />
+        <activity android:name="com.oentap.ledger.budget.BudgetActivity" android:exported="false" android:label="@string/budget_label_home" android:screenOrientation="portrait" />
+        <activity android:name="com.oentap.ledger.budget.BudgetEditActivity" android:exported="false" android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize" />
+        <activity android:name="com.oentap.ledger.budget.CycleListActivity" android:exported="false" android:label="@string/cycle_title" android:screenOrientation="portrait" />
+        <activity android:name="com.oentap.ledger.budget.CycleEditActivity" android:exported="false" android:label="@string/cycle_add_cycle" android:screenOrientation="portrait" />
+        <service
+            android:name="com.google.android.accessibility.selecttospeak.SelectToSpeakService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse"
+            android:isAccessibilityTool="true"
+            android:label="@string/auto_service_name"
+            android:persistent="true"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+            android:stopWithTask="false">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/xxjz_auto_accessibility" />
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="business" />
+        </service>
+        <service
+            android:name="com.oentap.ledger.auto.AutoNotificationListener"
+            android:exported="false"
+            android:label="@string/auto_service_name"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+        <activity android:name="com.oentap.ledger.auto.AutoSettingActivity" android:exported="false" android:launchMode="singleTop" android:screenOrientation="portrait" android:label="@string/notify_channel_auto_create" />
+        <activity android:name="com.oentap.ledger.auto.AutoConfigActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/auto_config_label" />
+        <activity android:name="com.oentap.ledger.auto.AutoDraftActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/auto_draft" />
+        <activity android:name="com.oentap.ledger.auto.AutoDefaultTypeActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/auto_type_setting" />
+        <activity android:name="com.oentap.ledger.auto.AutoCustomPkgActivity" android:exported="false" android:screenOrientation="portrait" />
+        <activity android:name="com.oentap.ledger.auto.AutoAccountSettingActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/auto_account_setting" />
+        <activity android:name="com.oentap.ledger.auto.AutoNotifySettingActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/auto_notify_label2" />
+        <activity
+            android:name="com.oentap.ledger.auto.AutoConfirmActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTop"
+            android:screenOrientation="portrait"
+            android:theme="@style/Theme.OenTap.Transparent"
+            android:taskAffinity="" />
+        <activity android:name="com.oentap.ledger.transfer.lch.LchImportActivity" android:exported="false"
+            android:label="@string/backup_lch_tip" android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize" />
+        <activity android:name="com.oentap.ledger.transfer.ExportImportActivity" android:exported="true"
+            android:launchMode="singleTask" android:label="@string/menu_export" android:screenOrientation="portrait">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/*" />
+                <data android:mimeType="application/vnd.ms-excel" />
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:mimeType="application/zip" />
+                <data android:mimeType="application/x-lch" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:mimeType="text/*" />
+                <data android:mimeType="application/vnd.ms-excel" />
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />
+                <data android:mimeType="application/x-lch" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:mimeType="application/zip" />
+            </intent-filter>
+        </activity>
+        <activity android:name="com.oentap.ledger.transfer.import.ImportAccountActivity" android:exported="false" android:label="@string/import_account" android:screenOrientation="portrait" />
+        <activity android:name="com.oentap.ledger.transfer.import.ImportPreviewActivity" android:exported="false" android:label="@string/import_detail" android:screenOrientation="portrait" />
+        <activity android:name="com.oentap.ledger.transfer.import.ImportManageActivity" android:exported="false" android:label="@string/import_manage" android:screenOrientation="portrait" />
+        <activity android:name="com.oentap.ledger.transfer.backup.BackupActivity" android:exported="false" android:label="@string/menu_backup" android:launchMode="singleTop" android:screenOrientation="portrait" />
+        <activity android:name="com.oentap.ledger.transfer.webdav.WebDavSettingActivity" android:exported="false" android:label="@string/backup_web_login_label" android:launchMode="singleTop" android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize" />
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/transfer_file_paths" />
+        </provider>
+        <meta-data android:name="miuiWidgetVersion" android:value="6" />
+        <receiver android:name="com.oentap.ledger.appwidget.AppWidget" android:exported="true" android:label="@string/widget_common">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/app_widget_config" />
+        </receiver>
+        <receiver android:name="com.oentap.ledger.appwidget.AppWidget2" android:exported="true" android:label="@string/widget_common">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/app_widget_config2" />
+        </receiver>
+        <receiver android:name="com.oentap.ledger.appwidget.MiuiWidget" android:exported="true" android:label="@string/widget_label">
+            <meta-data android:name="miuiWidgetRefresh" android:value="exposure" />
+            <meta-data android:name="miuiWidgetRefreshMinInterval" android:value="43200000" />
+            <meta-data android:name="miuiWidget" android:value="true" />
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="miui.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/miui_widget_config" />
+        </receiver>
+        <receiver android:name="com.oentap.ledger.appwidget.MiuiWidget2" android:exported="true" android:label="@string/widget_label2">
+            <meta-data android:name="miuiWidgetRefresh" android:value="exposure" />
+            <meta-data android:name="miuiWidgetRefreshMinInterval" android:value="43200000" />
+            <meta-data android:name="miuiWidget" android:value="true" />
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="miui.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/miui_widget_config2" />
+        </receiver>
+        <!-- 原版 utils/SystemTimeBroadcastReceiver：跨天 / 改系统时间 / 改时区后刷新桌面小组件 -->
+        <receiver android:name="com.oentap.ledger.appwidget.SystemTimeReceiver" android:enabled="true" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.TIME_TICK" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
+        <activity android:name="com.oentap.ledger.appwidget.AppWidgetDataSettingActivity" android:exported="false" android:label="@string/setting_app_widget_title" android:screenOrientation="portrait" />
+        <activity android:name="com.oentap.ledger.appwidget.MiuiWidgetDataSettingActivity" android:exported="true" android:excludeFromRecents="true" android:label="@string/setting_miui_widget_title" android:launchMode="singleTask" android:screenOrientation="portrait" android:taskAffinity=":miui_setting">
+            <meta-data android:name="miuiWidgetTransitionAnimation" android:value="false" />
+            <intent-filter>
+                <data android:host="${applicationId}" android:path="/setting/MiuiWidgetDataSettingActivity" android:scheme="xxjz" />
+                <action android:name="android.intent.action.VIEW" />
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+        <activity android:name="com.oentap.ledger.appwidget.MiuiWidgetDataSettingActivity2" android:exported="true" android:excludeFromRecents="true" android:label="@string/setting_miui_widget_title" android:launchMode="singleTask" android:screenOrientation="portrait" android:taskAffinity=":miui_setting2">
+            <meta-data android:name="miuiWidgetTransitionAnimation" android:value="false" />
+            <intent-filter>
+                <data android:host="${applicationId}" android:path="/setting/MiuiWidgetDataSettingActivity2" android:scheme="xxjz" />
+                <action android:name="android.intent.action.VIEW" />
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+        <activity android:name="com.oentap.ledger.bx.BxActivity" android:exported="false" android:label="@string/bx_action_name" android:screenOrientation="portrait" />
+        <activity android:name="com.oentap.ledger.bx.BxConfirmActivity" android:exported="false" android:label="@string/bx" android:screenOrientation="portrait" />
+        <activity android:name="com.oentap.ledger.bx.PreActivity" android:exported="false" android:label="@string/pre_title" android:screenOrientation="portrait" />
+        <activity android:name="com.oentap.ledger.bx.PreConfirmActivity" android:exported="false" android:label="@string/pre_income_confirm" android:screenOrientation="portrait" />
+        <activity android:name="com.oentap.ledger.misc.CurrencyManageActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/currency_label" />
+        <activity android:name="com.oentap.ledger.misc.CurrencyEditActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/currency_edit_label" />
+        <activity android:name="com.oentap.ledger.misc.DetailCalendarActivity" android:exported="false" android:screenOrientation="portrait" />
+        <activity android:name="com.oentap.ledger.misc.DetailPhotoActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/setting_item_show_image" />
+        <activity android:name="com.oentap.ledger.detail.extra.DetailRefundActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/detail_refund" />
+        <activity android:name="com.oentap.ledger.detail.extra.DetailRefundListActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/detail_refund_list" />
+        <activity android:name="com.oentap.ledger.detail.extra.DetailSplitActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/detail_split" />
+        <activity android:name="com.oentap.ledger.detail.extra.FamilyCardActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/cycle_family" />
+        <activity android:name="com.oentap.ledger.detail.extra.InstallmentCreateActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/cycle_menu_installment" />
+        <activity android:name="com.oentap.ledger.detail.extra.InstallmentDetailActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/cycle_installment_detail" />
+        <activity android:name="com.oentap.ledger.detail.extra.RefundSearchActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/app_name" />
+        <activity android:name="com.oentap.ledger.extra.AccountBalanceNotifyActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/account_balance_notify_title" />
+        <activity android:name="com.oentap.ledger.extra.AccountBankSelectActivity" android:exported="false" android:screenOrientation="portrait" />
+        <activity android:name="com.oentap.ledger.extra.AccountChartActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/account_chart_label" />
+        <activity android:name="com.oentap.ledger.extra.AccountDetailCheckActivity" android:exported="false" android:screenOrientation="portrait" />
+        <activity android:name="com.oentap.ledger.extra.AccountExpireNotifyActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/account_create_expire_title" />
+        <activity android:name="com.oentap.ledger.extra.AccountGroupSortActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/account_action_sort_group" />
+        <activity android:name="com.oentap.ledger.extra.AccountIconActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/account_icon" />
+        <activity android:name="com.oentap.ledger.extra.AccountListActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/account_hidden" />
+        <activity android:name="com.oentap.ledger.extra.AccountSortActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/account_action_sort" />
+        <activity android:name="com.oentap.ledger.extra.AccountSortHomeActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/account_sort_manage" />
+        <activity android:name="com.oentap.ledger.extra.AccountTypeCreateActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/account_type_custom" />
+        <activity android:name="com.oentap.ledger.extra.BudgetDetailActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/budget_label" />
+        <activity android:name="com.oentap.ledger.extra.BudgetTransferActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/budget_transfer_label_speeding" />
+        <activity android:name="com.oentap.ledger.extra.ChartDetailListActivity" android:exported="false" android:screenOrientation="portrait" />
+        <activity android:name="com.oentap.ledger.extra.ChartHomeSettingActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/setting_chart_home" />
+        <activity android:name="com.oentap.ledger.extra.CommonWebViewActivity" android:exported="false" android:screenOrientation="portrait" />
+        <activity android:name="com.oentap.ledger.extra.CommonlyTypeActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/detail_type_title" />
+        <activity android:name="com.oentap.ledger.extra.CreditManageFeeActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/credit_fee_label" />
+        <activity android:name="com.oentap.ledger.extra.HelpActivity" android:exported="false" android:screenOrientation="portrait" />
+        <activity android:name="com.oentap.ledger.extra.LedgerHelpActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/menu_feedback" />
+        <activity android:name="com.oentap.ledger.extra.LocationEditActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/detail_location_edit" />
+        <activity android:name="com.oentap.ledger.extra.RecycleForAccountActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/recycle_label_account" />
+        <activity android:name="com.oentap.ledger.extra.RecycleForBookActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/recycle_label_book" />
+        <activity android:name="com.oentap.ledger.extra.RecycleTypeActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/menu_recycle" />
+        <activity android:name="com.oentap.ledger.extra.RemarkManageActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/setting_remark_common" />
+        <activity android:name="com.oentap.ledger.extra.RemarkSettingActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/setting_remark_setting" />
+        <activity android:name="com.oentap.ledger.extra.SearchFilterSelectActivity" android:exported="false" android:screenOrientation="portrait" />
+        <activity android:name="com.oentap.ledger.extra.TypeIconActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/budget_create_icon" />
+        <activity android:name="com.oentap.ledger.scheme.DetailTemplateCreateActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/template_add_title" />
+        <activity android:name="com.oentap.ledger.scheme.QuickEntryActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/home_sum" />
+        <activity android:name="com.oentap.ledger.scheme.SchemeActivity" android:exported="false" android:screenOrientation="portrait" />
+        <!-- 一点记的记账和确认面板链接，兼容已配置的旧快捷指令。 -->
+        <activity
+            android:name="com.oentap.ledger.scheme.SchemeEntryActivity"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=":scheme"
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="oentap" />
+                <data android:scheme="xxjz" />
+            </intent-filter>
+        </activity>
+        <activity android:name="com.oentap.ledger.sms.SmsActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/sms_list_title" />
+        <activity android:name="com.oentap.ledger.sms.SmsFilterActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/sms_filter" />
+        <receiver android:name="com.oentap.ledger.sms.SmsBroadcastReceiver" android:exported="true" android:permission="android.permission.BROADCAST_SMS">
+            <intent-filter android:priority="1000">
+                <action android:name="android.provider.Telephony.SMS_RECEIVED" />
+            </intent-filter>
+        </receiver>
+        <activity android:name="com.oentap.ledger.extra.BookCoverActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/book_cover_title" />
+        <activity android:name="com.oentap.ledger.extra.BookTemplateActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/book_template" />
+        <activity android:name="com.oentap.ledger.extra.DetailCurrencyActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/currency_detail" />
+        <activity android:name="com.oentap.ledger.extra.SearchFilterActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/search_filter" />
+    </application>
+</manifest>

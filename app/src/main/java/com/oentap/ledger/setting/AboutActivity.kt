@@ -1,0 +1,106 @@
+package com.oentap.ledger.setting
+
+import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.oentap.ledger.BuildConfig
+import com.oentap.ledger.R
+import com.oentap.ledger.core.Settings
+import com.oentap.ledger.core.util.AppLog
+import com.oentap.ledger.extra.HelpActivity
+import com.oentap.ledger.ui.GlassPage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+class AboutActivity : GlassPage() {
+    private val settings by lazy { Settings.get(this) }
+    private var logoClicks = 0
+
+    @Composable
+    override fun Content() {
+        val colors = MiuixTheme.colorScheme
+        var logging by remember { mutableStateOf(settings.writeLog) }
+        val group = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+        Page("关于一点记") {
+            item {
+                Column(Modifier.fillMaxWidth().padding(vertical = 30.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally) {
+                    Image(painterResource(R.drawable.oentap_logo), "一点记",
+                        Modifier.size(82.dp).combinedClickable(
+                            onLongClick = ::copyVersion,
+                            onClick = {
+                                if (++logoClicks == 7) {
+                                    logoClicks = 0
+                                    setLogging(true)
+                                    logging = true
+                                    SettingNav.toast(this@AboutActivity, "已开启日志输出")
+                                }
+                            }
+                        ))
+                    Text("一点记 · OenTap", Modifier.padding(top = 16.dp),
+                        fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
+                    Text("版本 " + BuildConfig.VERSION_NAME + " (" + BuildConfig.VERSION_CODE + ")",
+                        Modifier.padding(top = 6.dp), color = colors.onSurfaceVariantSummary, fontSize = 15.sp)
+                }
+            }
+            item {
+                Card(group) {
+                    ArrowPreference(title = "使用帮助", onClick = { HelpActivity.start(this@AboutActivity) })
+                }
+            }
+            if (logging) {
+                item {
+                    val tail by produceState("") {
+                        value = withContext(Dispatchers.IO) { AppLog.tail(applicationContext) }
+                    }
+                    Card(group) {
+                        ArrowPreference(title = "关闭日志输出", onClick = {
+                            setLogging(false)
+                            logging = false
+                        })
+                        if (tail.isNotBlank()) Text(tail, Modifier.padding(16.dp), fontSize = 13.sp)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun setLogging(enabled: Boolean) {
+        settings.writeLog = enabled
+        AppLog.invalidate()
+        if (enabled) AppLog.log(this, "About", "日志输出已开启")
+    }
+
+    private fun copyVersion() {
+        val version = getString(R.string.setting_version_name, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE)
+        val info = version + " · " + Build.MANUFACTURER + " " + Build.MODEL + " · Android " + Build.VERSION.RELEASE
+        val manager = getSystemService(ClipboardManager::class.java) ?: return
+        manager.setPrimaryClip(ClipData.newPlainText(getString(R.string.app_name), info))
+        SettingNav.toast(this, "已复制版本和设备信息")
+    }
+
+    companion object {
+        fun start(context: Context) {
+            val intent = Intent(context, AboutActivity::class.java)
+            if (context !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+        }
+    }
+}
