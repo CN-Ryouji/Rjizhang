@@ -28,6 +28,26 @@ class LchArchiveTest {
         assertEquals(AccountEntity.TYPE_NET, other.importedAccount(3).type)
     }
 
+    @Test fun prefersNamedCashAccountWhenReusingDefaultCash() {
+        val wallet = LchRow(1, mapOf("name" to "微信钱包", "type" to AccountEntity.TYPE_NET))
+        val cash = LchRow(2, mapOf("name" to "现金", "type" to AccountEntity.TYPE_CASH))
+        val detail = LchRow(10, mapOf("accountId" to 1L, "account2Id" to 2L, "refundAccountId" to 0L))
+        val preview = LchPreview("test", mapOf("AccountEntity" to listOf(wallet, cash)),
+            mapOf(1L to listOf(detail)), 0)
+
+        assertEquals(2L, preview.defaultCashSourceId())
+    }
+
+    @Test fun reusesFirstCashTypeAccountWhenNoNamedCashExists() {
+        val wallet = LchRow(1, mapOf("name" to "支付宝", "type" to AccountEntity.TYPE_NET))
+        val purse = LchRow(2, mapOf("name" to "钱包", "type" to AccountEntity.TYPE_CASH))
+        val detail = LchRow(10, mapOf("accountId" to 1L, "account2Id" to 2L, "refundAccountId" to 0L))
+        val preview = LchPreview("test", mapOf("AccountEntity" to listOf(wallet, purse)),
+            mapOf(1L to listOf(detail)), 0)
+
+        assertEquals(2L, preview.defaultCashSourceId())
+    }
+
     // Synthetic two-book LMDB, encrypted with WinZip AES-256 by pyzipper.
     private val encrypted = requireNotNull(javaClass.getResourceAsStream("/ledger.lch")).use { it.readBytes() }
     private fun read(key: CharArray, data: ByteArray = encrypted) =

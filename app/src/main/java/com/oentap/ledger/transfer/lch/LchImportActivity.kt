@@ -118,7 +118,7 @@ class LchImportActivity : GlassPage() {
             }
             if (data != null) {
                 item {
-                    SmallTitle("将新增 "+ data.books.size + " 个账本，共 " + data.count + " 笔")
+                    SmallTitle("将导入 "+ data.books.size + " 个账本，共 " + data.count + " 笔")
                     Card(group) {
                         for ((id, rows) in data.books) {
                             Row(Modifier.fillMaxWidth().padding(16.dp)) {
@@ -132,7 +132,8 @@ class LchImportActivity : GlassPage() {
             }
             item {
                 if (data != null) {
-                    Text("账单、分类和关联账户将写入新账本。已有账本会保留。图片、短信、预算和周期规则需另行迁移。",
+                    Text("空的默认账本和默认现金账户会优先复用，其余账本按原账本新增并保留已有账本。" +
+                        "图片、短信、预算和周期规则需另行迁移。",
                         group.padding(horizontal = 8.dp), color = colors.onSurfaceVariantSummary, fontSize = 14.sp)
                 }
                 error?.let { Text(it, group.padding(horizontal = 8.dp),

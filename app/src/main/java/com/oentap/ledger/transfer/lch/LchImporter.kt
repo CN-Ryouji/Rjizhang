@@ -18,6 +18,18 @@ internal fun LchRow?.importedAccount(oldId: Long): AccountEntity {
     return if (icon == null) account else account.copy(icon = icon)
 }
 
+/** 选择用来复用默认现金账户的备份账户：优先同名“现金”，其次任意现金类型账户。 */
+internal fun LchPreview.defaultCashSourceId(): Long? {
+    val byId = rows["AccountEntity"].orEmpty().associateBy { it.id }
+    val candidates = books.values.asSequence().flatten()
+        .flatMap { row -> sequenceOf(row.long("accountId"), row.long("account2Id"), row.long("refundAccountId")) }
+        .filter { it > 0 }.distinct().mapNotNull { id ->
+            val account = byId[id]?.importedAccount(id) ?: return@mapNotNull null
+            if (account.type == AccountEntity.TYPE_CASH) id to account.name else null
+        }.toList()
+    return candidates.firstOrNull { it.second == "现金" }?.first ?: candidates.firstOrNull()?.first
+}
+
 /** All source ids are local to the backup. Only newly created Room ids may be referenced. */
 internal class LchImporter(private val db: AppDatabase, private val source: LchPreview) {
     private val imported = "lch:" + source.fingerprint
@@ -25,6 +37,8 @@ internal class LchImporter(private val db: AppDatabase, private val source: LchP
     private val accounts = mutableMapOf<Long, Long>()
     private val accountBooks = mutableMapOf<Long, MutableSet<Long>>()
     private val sourceIndex by lazy { source.rows.mapValues { (_, rows) -> rows.associateBy { it.id } } }
+    private var defaultAccountId: Long? = null
+    private var defaultAccountSourceId: Long? = null
 
     private fun lookup(table: String, id: Long) = sourceIndex[table]?.get(id)
     suspend fun ensureNew() {
@@ -35,19 +49,38 @@ internal class LchImporter(private val db: AppDatabase, private val source: LchP
         ensureNew()
         val books = mutableListOf<Long>()
         val byAccount = mutableMapOf<Long, MutableList<DetailEntity>>()
-        val names = db.accountBookDao().all().mapTo(mutableSetOf()) { it.name }
+        val currentBooks = db.accountBookDao().all()
+        val names = currentBooks.mapTo(mutableListOf()) { it.name }
+        var reusableBook = reusableDefaultBook(currentBooks)
+        defaultAccountSourceId = source.defaultCashSourceId()
+        defaultAccountId = defaultAccountSourceId?.let { unusedDefaultAccount()?.id }
         for ((oldBook, rows) in source.books) {
             val old = lookup("AccountBookEntity", oldBook)
             val original = source.name(oldBook)
+            val reuse = reusableBook
+            if (reuse != null) {
+                reusableBook = null
+                names.remove(reuse.name)
+            }
             var name = original
             var number = 1
-            while (!names.add(name)) name = "$original · 导入 "+ number++
-            val book = AccountBookEntity(name = name, icon = "home0", useCount = 1, order = now + books.size,
-                currency = old?.int("currency") ?: 0, monthStart = (old?.int("monthStart") ?: 1).coerceIn(1, 28),
-                detailCount = rows.size.toLong())
-            book.id = db.accountBookDao().insert(book)
-            books.add(book.id)
-            val target = TargetBook(book.id)
+            while (name in names) name = "$original · 导入 "+ number++
+            names.add(name)
+            val bookId = if (reuse == null) {
+                db.accountBookDao().insert(AccountBookEntity(name = name, icon = "home0", useCount = 1,
+                    order = now + books.size, currency = old?.int("currency") ?: 0,
+                    monthStart = (old?.int("monthStart") ?: 1).coerceIn(1, 28),
+                    detailCount = rows.size.toLong()))
+            } else {
+                db.accountBookDao().update(reuse.copy(name = name, icon = "home0", useCount = 1,
+                    order = now + books.size, currency = old?.int("currency") ?: 0,
+                    monthStart = (old?.int("monthStart") ?: 1).coerceIn(1, 28),
+                    detailCount = rows.size.toLong(), isHide = false, disable = false))
+                reuse.id
+            }
+            books.add(bookId)
+            val target = TargetBook(bookId)
+            target.prepare()
             val ids = rows.map { row ->
                 val detail = target.convert(row)
                 if (detail.accountId != 0L) byAccount.getOrPut(detail.accountId) { mutableListOf() }.add(detail)
@@ -59,7 +92,7 @@ internal class LchImporter(private val db: AppDatabase, private val source: LchP
             target.seedCategories()
             db.importBatchDao().put(ImportBatchEntity(id = "$imported:$oldBook", title = "$name · .lch",
                 time = now, sourceName = com.oentap.ledger.transfer.import.ImportSource.LCH.name,
-                count = ids.size, bookId = book.id, detailIds = ids.joinToString(",")))
+                count = ids.size, bookId = bookId, detailIds = ids.joinToString(",")))
         }
         for (id in accounts.values) {
             val entity = requireNotNull(db.accountDao().find(id))
@@ -71,18 +104,41 @@ internal class LchImporter(private val db: AppDatabase, private val source: LchP
         books.first()
     }
 
+    private suspend fun reusableDefaultBook(books: List<AccountBookEntity>): AccountBookEntity? {
+        val default = books.firstOrNull { it.id == 1L } ?: books.firstOrNull { it.name == "日常账本" }
+        return default?.takeIf { db.detailDao().count(it.id) == 0L }
+    }
+
+    private suspend fun unusedDefaultAccount(): AccountEntity? {
+        for (account in db.accountDao().all()) {
+            if (account.name == "现金" && account.type == AccountEntity.TYPE_CASH &&
+                account.icon == "Money" && account.books.isEmpty() &&
+                account.balance == 0.0 && db.detailDao().countByAccount(account.id) == 0L) return account
+        }
+        return null
+    }
+
     private suspend fun account(oldId: Long, book: Long): Long {
         if (oldId <= 0) return 0
         val id = accounts.getOrPut(oldId) {
             val old = lookup("AccountEntity", oldId)
-            db.accountDao().insert(old.importedAccount(oldId).copy(
+            val record = old.importedAccount(oldId).copy(
                 cardNum = old?.text("cardNum"), remark = old?.text("remark"),
                 currency = old?.int("currency") ?: 0, order = now + accounts.size,
                 limit = old?.amount("limit") ?: 0.0, maxLimit = old?.amount("maxLimit") ?: 0.0,
                 billingDate = (old?.int("billingDate") ?: 1).coerceIn(1, 31),
                 repayDate = (old?.int("repayDate") ?: 10).coerceIn(1, 31),
                 isHide = old?.flag("isHide") == true, notifyType = AccountEntity.NOTIFY_NONE
-            ))
+            )
+            if (oldId == defaultAccountSourceId && defaultAccountId != null) {
+                val existing = requireNotNull(db.accountDao().find(defaultAccountId!!))
+                db.accountDao().update(record.copy(id = existing.id, books = existing.books,
+                    balance = existing.balance, isInclude = existing.isInclude,
+                    isRecordNetAssets = existing.isRecordNetAssets, canDelete = existing.canDelete))
+                existing.id
+            } else {
+                db.accountDao().insert(record)
+            }
         }
         accountBooks.getOrPut(id) { mutableSetOf() }.add(book)
         return id
@@ -94,6 +150,19 @@ internal class LchImporter(private val db: AppDatabase, private val source: LchP
         private val shops = mutableMapOf<Long, Long>()
         private val tags = mutableMapOf<Long, Long>()
         private val members = mutableMapOf<Long, Long>()
+        private val existingMembers = mutableMapOf<String, Long>()
+
+        suspend fun prepare() {
+            db.categoryDao().all().filter { it.bookId == book }.forEach {
+                categories.putIfAbsent(it.detailType to it.name, it.id)
+            }
+            db.subCategoryDao().all().filter { it.bookId == book }.forEach {
+                subCategories.putIfAbsent(it.categoryId to it.name, it.id)
+            }
+            db.memberDao().all().filter { it.bookId == book }.forEach {
+                existingMembers.putIfAbsent(it.name, it.id)
+            }
+        }
 
         private suspend fun category(type: Int, name: String, icon: String?): Long = categories.getOrPut(type to name) {
             db.categoryDao().insert(CategoryEntity(bookId = book, detailType = type, name = name,
@@ -132,7 +201,10 @@ internal class LchImporter(private val db: AppDatabase, private val source: LchP
             }
             val memberIds = row.ids("memberIds").mapNotNull { key ->
                 val name = lookup("MemberEntity", key)?.text("name") ?: return@mapNotNull null
-                members.getOrPut(key) { db.memberDao().insert(MemberEntity(bookId = book, name = name)) }
+                members.getOrPut(key) {
+                    existingMembers[name] ?: db.memberDao().insert(MemberEntity(bookId = book, name = name))
+                        .also { existingMembers[name] = it }
+                }
             }
             val amount = row.amount("amount")
             return DetailEntity(bookId = book, time = row.long("time"), detailType = type, amount = amount,

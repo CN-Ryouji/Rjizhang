@@ -35,6 +35,9 @@ interface DetailDao {
     @Query("SELECT COUNT(*) FROM detail WHERE bookId = :bookId AND isDelete = 0")
     suspend fun count(bookId: Long): Long
 
+    @Query("SELECT COUNT(*) FROM detail WHERE accountId = :accountId OR account2Id = :accountId OR refundAccountId = :accountId")
+    suspend fun countByAccount(accountId: Long): Long
+
     @Query("SELECT COUNT(*) FROM detail WHERE bookId = :bookId AND isDelete = 0 AND time >= :start AND time < :end")
     suspend fun countRange(bookId: Long, start: Long, end: Long): Long
 
