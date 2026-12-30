@@ -3,6 +3,7 @@ package com.oentap.ledger.core
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.appcompat.app.AppCompatDelegate
+import com.oentap.ledger.auto.data.AutoSettings
 
 /**
  * 全局设置存取（SharedPreferences）。
@@ -721,7 +722,12 @@ class Settings private constructor(private val sp: SharedPreferences) {
             return instance ?: synchronized(this) {
                 instance ?: Settings(
                     context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                ).also { instance = it }
+                ).also { settings ->
+                    if (!settings.sp.contains(KEY_REMOVE_RECENT) && AutoSettings.get(context).legacyRemoveRecent) {
+                        settings.removeRecent = true
+                    }
+                    instance = settings
+                }
             }
         }
     }

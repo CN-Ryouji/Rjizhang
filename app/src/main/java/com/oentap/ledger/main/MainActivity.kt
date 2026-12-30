@@ -50,6 +50,7 @@ import com.oentap.ledger.account.AccountFragment
 import com.oentap.ledger.auto.AutoConfirmHost
 import com.oentap.ledger.chart.ChartFragment
 import com.oentap.ledger.core.base.XxFragment
+import com.oentap.ledger.core.util.applyRecentsSetting
 import com.oentap.ledger.data.AppDatabase
 import com.oentap.ledger.databinding.MainActivityBinding
 
@@ -307,6 +308,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        applyRecentsSetting()
         applyBottomBarSettings()
         runCatching { com.oentap.ledger.appwidget.AppWidget.refresh(this) }
         // 自动记账识别结果在后台没能弹面板（无悬浮窗权限 + 后台启动限制）时，回到前台补弹确认

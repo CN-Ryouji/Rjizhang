@@ -7,6 +7,7 @@ import com.oentap.ledger.R
 import com.oentap.ledger.appwidget.AppWidgetDataSettingActivity
 import com.oentap.ledger.core.Settings
 import com.oentap.ledger.core.base.XxSettingActivity
+import com.oentap.ledger.core.util.applyRecentsSetting
 import com.oentap.ledger.databinding.SettingMoreActivityBinding
 import com.oentap.ledger.extra.HelpActivity
 
@@ -49,6 +50,7 @@ class MoreSettingActivity : XxSettingActivity() {
         binding.switchRemoveRecent.setCheckedWithoutAnim(settings.removeRecent)
         binding.switchRemoveRecent.setOnCheckedChangeListener { _, checked ->
             settings.removeRecent = checked
+            applyRecentsSetting()
         }
     }
 

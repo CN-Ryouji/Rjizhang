@@ -431,7 +431,7 @@
     <string name="auto_remark_setting">默认备注</string>
     <string name="auto_remark_tip">提示：若您遇到输入法无法显示的问题，请尝试在输入法设置中关闭【隐私输入】模式。此模式无法在悬浮窗中输入内容。</string>
     <string name="auto_remove_recent">隐藏后台</string>
-    <string name="auto_remove_recent_sub">使用「侧滑/返回键」退出应用后，应用将不显示在多任务管理界面中</string>
+    <string name="auto_remove_recent_sub">在系统最近任务中隐藏一点记</string>
     <string name="auto_secret_order_verify_failure">密钥校验失败，请尝试重新开启自动记账开关</string>
     <string name="auto_service_des">"自动记账为本地服务，不涉及任何网络交互，您可以放心开启！ 
 
@@ -2669,5 +2669,7 @@ Documents/一点记/数据备份
     <string name="auto_confirm_switch_sub_title">识别到账单时先弹面板确认，关闭后直接入账</string>
 
     <string name="setting_update_check">检查更新</string>
+    <string name="setting_update_checking">正在检查更新…</string>
+    <string name="setting_update_no_browser">无法打开浏览器</string>
     <string name="setting_update_check_failed">检查更新失败，请检查网络后重试</string>
 </resources>

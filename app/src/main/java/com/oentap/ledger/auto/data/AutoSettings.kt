@@ -36,10 +36,9 @@ class AutoSettings private constructor(private val sp: SharedPreferences) {
         get() = sp.getBoolean(KEY_SHOW_REPEAT, true)
         set(value) = sp.edit().putBoolean(KEY_SHOW_REPEAT, value).apply()
 
-    /** 隐藏后台（原版 x9.d.p）。 */
-    var removeRecent: Boolean
+    /** 旧版自动记账页单独保存的开关，供全局设置迁移。 */
+    internal val legacyRemoveRecent: Boolean
         get() = sp.getBoolean(KEY_REMOVE_RECENT, false)
-        set(value) = sp.edit().putBoolean(KEY_REMOVE_RECENT, value).apply()
 
     /** 启动应用时检查服务状态（原版 auto_setting）。 */
     var checkOnLaunch: Boolean

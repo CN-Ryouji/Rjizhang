@@ -1,10 +1,12 @@
 package com.oentap.ledger.setting
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.combinedClickable
@@ -20,9 +22,11 @@ import com.oentap.ledger.BuildConfig
 import com.oentap.ledger.R
 import com.oentap.ledger.core.Settings
 import com.oentap.ledger.core.util.AppLog
+import com.oentap.ledger.core.util.UpdateChecker
 import com.oentap.ledger.extra.HelpActivity
 import com.oentap.ledger.ui.GlassPage
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
@@ -37,6 +41,8 @@ class AboutActivity : GlassPage() {
     override fun Content() {
         val colors = MiuixTheme.colorScheme
         var logging by remember { mutableStateOf(settings.writeLog) }
+        var checking by remember { mutableStateOf(false) }
+        val scope = rememberCoroutineScope()
         val group = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
         Page("关于一点记") {
             item {
@@ -62,6 +68,23 @@ class AboutActivity : GlassPage() {
             }
             item {
                 Card(group) {
+                    ArrowPreference(
+                        title = getString(R.string.setting_update_check),
+                        summary = if (checking) getString(R.string.setting_update_checking) else null,
+                        enabled = !checking,
+                        onClick = {
+                            if (!checking) {
+                                checking = true
+                                scope.launch {
+                                    try {
+                                        checkForUpdates()
+                                    } finally {
+                                        checking = false
+                                    }
+                                }
+                            }
+                        }
+                    )
                     ArrowPreference(title = "使用帮助", onClick = { HelpActivity.start(this@AboutActivity) })
                 }
             }
@@ -77,6 +100,24 @@ class AboutActivity : GlassPage() {
                         })
                         if (tail.isNotBlank()) Text(tail, Modifier.padding(16.dp), fontSize = 13.sp)
                     }
+                }
+            }
+        }
+    }
+
+    private suspend fun checkForUpdates() {
+        val remote = UpdateChecker.fetch(BuildConfig.VERSION_NAME)
+        when {
+            remote == null -> SettingNav.toast(this, R.string.setting_update_check_failed)
+            !remote.isNewer -> SettingNav.toast(this, R.string.setting_update_already_last)
+            else -> SettingNav.confirm(
+                this, getString(R.string.setting_update_title, remote.versionName),
+                remote.notes, R.string.setting_update_btn_download
+            ) {
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(remote.url)))
+                } catch (_: ActivityNotFoundException) {
+                    SettingNav.message(this, getString(R.string.setting_update_no_browser), remote.url)
                 }
             }
         }

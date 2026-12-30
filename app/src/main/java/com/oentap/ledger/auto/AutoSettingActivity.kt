@@ -14,6 +14,8 @@ import androidx.lifecycle.lifecycleScope
 import com.oentap.ledger.auto.AutoAccessibilityService
 import com.oentap.ledger.R
 import com.oentap.ledger.auto.data.AutoSettings
+import com.oentap.ledger.core.Settings
+import com.oentap.ledger.core.util.applyRecentsSetting
 import com.oentap.ledger.ui.GlassPage
 import com.oentap.ledger.data.AppDatabase
 import com.oentap.ledger.data.entity.DetailEntity
@@ -136,7 +138,8 @@ class AutoSettingActivity : GlassPage() {
                     Toggle(getString(R.string.auto_switch_setting), settings::checkOnLaunch,
                         getString(R.string.auto_switch_setting_sub))
                     Toggle(getString(R.string.auto_show_repeat), settings::showRepeat, getString(R.string.auto_show_repeat_sub))
-                    Toggle(getString(R.string.auto_remove_recent), settings::removeRecent, getString(R.string.auto_remove_recent_sub))
+                    Toggle(getString(R.string.auto_remove_recent), Settings.get(this@AutoSettingActivity)::removeRecent,
+                        getString(R.string.auto_remove_recent_sub)) { applyRecentsSetting() }
                 }
             }
         }
@@ -148,11 +151,17 @@ class AutoSettingActivity : GlassPage() {
     }
 
     @Composable
-    private fun Toggle(title: String, property: KMutableProperty0<Boolean>, summary: String? = null) {
+    private fun Toggle(
+        title: String,
+        property: KMutableProperty0<Boolean>,
+        summary: String? = null,
+        onChanged: (() -> Unit)? = null
+    ) {
         var checked by remember { mutableStateOf(property.get()) }
         SwitchPreference(title = title, summary = summary, checked = checked, onCheckedChange = {
             property.set(it)
             checked = it
+            onChanged?.invoke()
         })
     }
 
