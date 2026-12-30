@@ -8,7 +8,7 @@ import java.io.InputStream
 import java.nio.ByteBuffer
 import java.security.MessageDigest
 
-internal class ImportProblem(message: String) : Exception(message)
+internal class ImportProblem(message: String, val encrypted: Boolean = false) : Exception(message)
 
 internal data class LchPreview(
     val fingerprint: String,
@@ -50,8 +50,10 @@ internal object LchArchive {
                     !header.isDirectory && (name.endsWith("_db2", true) || name.endsWith("_db", true) ||
                         name.equals("data.mdb", true) || legacyDatabase.matches(name))
                 } ?: throw ImportProblem("找不到唯一的账本数据库，请选择完整的小星记账 .lch 备份。")
-                if (entry.isEncrypted && password.isEmpty()) throw ImportProblem("此备份已加密，请输入备份密码。")
                 if (entry.uncompressedSize !in 1..LIMIT) throw ImportProblem("数据库为空或超过 128 MB。")
+                if (entry.isEncrypted && password.isEmpty()) {
+                    throw ImportProblem("此备份已加密。若小星记账恢复时无需输入密码，请在原应用恢复后导出 .xls 账单。", encrypted = true)
+                }
                 val bytes = ByteArray(entry.uncompressedSize.toInt())
                 try {
                     zip.getInputStream(entry).use { source ->

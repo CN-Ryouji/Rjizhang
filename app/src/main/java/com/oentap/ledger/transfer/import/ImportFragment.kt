@@ -19,6 +19,7 @@ import com.oentap.ledger.core.base.XxFragment
 import com.oentap.ledger.data.AppDatabase
 import com.oentap.ledger.data.entity.AccountBookEntity
 import com.oentap.ledger.databinding.SettingImportFragmentBinding
+import com.oentap.ledger.transfer.ExportImportActivity
 import com.oentap.ledger.transfer.TransferPrefs
 import com.oentap.ledger.transfer.TransferUi
 import kotlinx.coroutines.Dispatchers
@@ -92,6 +93,12 @@ class ImportFragment : XxFragment<SettingImportFragmentBinding>() {
 
     override fun onResume() {
         super.onResume()
+        val launch = requireActivity().intent
+        if (launch.getBooleanExtra(ExportImportActivity.EXTRA_XLS, false)) {
+            launch.removeExtra(ExportImportActivity.EXTRA_XLS)
+            source = ImportSource.XXJZ
+            importType = TYPE_XXJZ
+        }
         externalName = ImportSession.externalName.takeIf { ImportSession.externalUri != null }
         viewLifecycleOwner.lifecycleScope.launch { loadBooks() }
     }

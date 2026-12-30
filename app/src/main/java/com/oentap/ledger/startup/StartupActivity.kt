@@ -13,6 +13,7 @@ import com.oentap.ledger.setting.GestureLockActivity
 import com.oentap.ledger.setting.LockStore
 import com.oentap.ledger.setting.PasswordActivity
 import com.oentap.ledger.setting.PrivacySettingActivity
+import com.oentap.ledger.transfer.import.repairImportedAccounts
 import kotlinx.coroutines.launch
 
 /** 启动页：初始化默认数据 / 当前账本，按需解锁，然后进入主框架。 */
@@ -43,6 +44,7 @@ class StartupActivity : AppCompatActivity() {
                     settings.currentBookId = db.accountBookDao().all().firstOrNull()?.id ?: 1L
                 }
             }
+            runCatching { repairImportedAccounts(AppDatabase.get(applicationContext)) }
             // 周期记账到期补齐（幂等，静默失败）
             runCatching { com.oentap.ledger.budget.cycle.CycleScheduler.executeAsync(applicationContext) }
             runCatching { com.oentap.ledger.detail.extra.CycleExtraScheduler.executeAsync(applicationContext) }

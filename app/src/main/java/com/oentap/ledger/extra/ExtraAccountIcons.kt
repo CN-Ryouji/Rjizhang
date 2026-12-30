@@ -319,17 +319,24 @@ object ExtraAccountIcons {
         else -> defaultOfType(type)
     }
 
-    /** 账户类型默认图标（原版 c3.a.k 的 default 分支）。 */
-    fun defaultOfType(type: Int): Int = when (type) {
-        AccountEntity.TYPE_CASH -> R.drawable.ot_wallet
-        AccountEntity.TYPE_DEBIT -> R.drawable.ot_card
-        AccountEntity.TYPE_CREDIT -> R.drawable.ot_credit
-        AccountEntity.TYPE_NET -> R.drawable.ot_globe
-        AccountEntity.TYPE_INVEST -> R.drawable.ot_stats
-        AccountEntity.TYPE_STORED -> R.drawable.ot_pass
-        AccountEntity.TYPE_VIRTUAL -> R.drawable.ot_cloud
-        AccountEntity.TYPE_BORROW -> R.drawable.ot_swap
-        else -> R.drawable.ot_wallet
+    fun defaultKey(type: Int): String = when (type) {
+        AccountEntity.TYPE_DEBIT -> "储蓄卡"
+        AccountEntity.TYPE_CREDIT -> "信用卡"
+        AccountEntity.TYPE_NET -> "网络账户"
+        AccountEntity.TYPE_INVEST -> "投资账户"
+        AccountEntity.TYPE_STORED -> "储值卡"
+        AccountEntity.TYPE_VIRTUAL -> "虚拟账户"
+        AccountEntity.TYPE_BORROW -> "债务"
+        else -> "现金"
+    }
+
+    fun defaultOfType(type: Int): Int = drawableOfKey(defaultKey(type))
+
+    /** 导入时只保存稳定的图标名称，忽略其他应用的 Android 资源 ID 和自定义占位项。 */
+    fun bankKey(bankId: Int): String? {
+        if (bankId <= 0) return null
+        val res = bankDrawable(AccountEntity.TYPE_CASH, bankId)
+        return (internet.firstOrNull { it.res == res } ?: bank.firstOrNull { it.res == res })?.key
     }
 
     /** 资源 id 是否是合法 drawable（用于区分「银行编号」与「drawable id」两种 iconRes 口径）。 */

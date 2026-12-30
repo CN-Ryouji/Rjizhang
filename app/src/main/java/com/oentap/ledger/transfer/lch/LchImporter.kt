@@ -5,6 +5,18 @@ import com.oentap.ledger.account.AccountRepository
 import com.oentap.ledger.data.AppDatabase
 import com.oentap.ledger.data.DefaultData
 import com.oentap.ledger.data.entity.*
+import com.oentap.ledger.extra.ExtraAccountIcons
+import com.oentap.ledger.transfer.import.BillAccount
+import com.oentap.ledger.transfer.import.suggestAccount
+
+internal fun LchRow?.importedAccount(oldId: Long): AccountEntity {
+    val name = this?.text("name") ?: "导入账户 $oldId"
+    val type = this?.intOrNull("type")
+    val account = BillAccount(name, type == AccountEntity.TYPE_BORROW).suggestAccount(type)
+    val icon = this?.text("icon")?.takeIf { ExtraAccountIcons.drawableOfKey(it) != 0 }
+        ?: this?.let { ExtraAccountIcons.bankKey(it.int("iconRes")) }
+    return if (icon == null) account else account.copy(icon = icon)
+}
 
 /** All source ids are local to the backup. Only newly created Room ids may be referenced. */
 internal class LchImporter(private val db: AppDatabase, private val source: LchPreview) {
@@ -63,9 +75,7 @@ internal class LchImporter(private val db: AppDatabase, private val source: LchP
         if (oldId <= 0) return 0
         val id = accounts.getOrPut(oldId) {
             val old = lookup("AccountEntity", oldId)
-            db.accountDao().insert(AccountEntity(
-                name = old?.text("name") ?: "导入账户 $oldId",
-                type = (old?.int("type") ?: 0).coerceIn(0, 7),
+            db.accountDao().insert(old.importedAccount(oldId).copy(
                 cardNum = old?.text("cardNum"), remark = old?.text("remark"),
                 currency = old?.int("currency") ?: 0, order = now + accounts.size,
                 limit = old?.amount("limit") ?: 0.0, maxLimit = old?.amount("maxLimit") ?: 0.0,

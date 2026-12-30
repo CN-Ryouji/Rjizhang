@@ -12,7 +12,7 @@ object ExtraBanks {
     /** 自定义项（原版固定最后一项）。 */
     const val CUSTOM_ID = 28
 
-    private val deposits: List<ExtraBankItem> = listOf(
+    internal val deposits: List<ExtraBankItem> = listOf(
         ExtraBankItem("北京银行", 1, 'B'),
         ExtraBankItem("百信银行", 121, 'B'),
         ExtraBankItem("重庆银行", 125, 'C'),
@@ -77,7 +77,7 @@ object ExtraBanks {
         ExtraBankItem("郑州银行", 111, 'Z')
     )
 
-    private val wallets: List<ExtraBankItem> = listOf(
+    internal val wallets: List<ExtraBankItem> = listOf(
         ExtraBankItem("支付宝", 1000),
         ExtraBankItem("余额宝", 1015),
         ExtraBankItem("微信钱包", 1001),
@@ -115,7 +115,7 @@ object ExtraBanks {
         ExtraBankItem("中国电信", 1028)
     )
 
-    private val credits: List<ExtraBankItem> = listOf(
+    internal val credits: List<ExtraBankItem> = listOf(
         ExtraBankItem("花呗", 500),
         ExtraBankItem("京东白条", 502),
         ExtraBankItem("美团月付", 501),

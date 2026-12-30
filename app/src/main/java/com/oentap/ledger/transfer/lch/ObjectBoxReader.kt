@@ -187,7 +187,8 @@ internal class ObjectBoxReader(private val input: ByteBuffer) {
 internal class LchRow(val id: Long, private val values: Map<String, Any>) {
     fun text(key: String) = (values[key] as? String)?.takeIf { it.isNotBlank() }
     fun long(key: String) = (values[key] as? Number)?.toLong() ?: 0L
-    fun int(key: String) = long(key).toInt()
+    fun intOrNull(key: String) = (values[key] as? Number)?.toInt()
+    fun int(key: String) = intOrNull(key) ?: 0
     fun flag(key: String) = int(key) != 0
     fun amount(key: String): Double {
         val value = (values[key] as? Number)?.toDouble() ?: 0.0

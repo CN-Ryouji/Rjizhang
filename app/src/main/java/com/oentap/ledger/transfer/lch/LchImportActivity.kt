@@ -26,6 +26,7 @@ import com.oentap.ledger.core.Settings
 import com.oentap.ledger.core.util.MemberNamesCache
 import com.oentap.ledger.data.AppDatabase
 import com.oentap.ledger.main.MainActivity
+import com.oentap.ledger.transfer.ExportImportActivity
 import com.oentap.ledger.transfer.backup.LocalBackupStore
 import com.oentap.ledger.transfer.import.TableReader
 import com.oentap.ledger.ui.GlassPage
@@ -47,6 +48,8 @@ class LchImportActivity : GlassPage() {
     private var preview by mutableStateOf<LchPreview?>(null)
     private var busy by mutableStateOf(false)
     private var error by mutableStateOf<String?>(null)
+    private var encrypted by mutableStateOf(false)
+    private var enterPassword by mutableStateOf(false)
     private val password = TextFieldState()
     private val picker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { picked ->
         if (picked != null) select(picked)
@@ -55,7 +58,12 @@ class LchImportActivity : GlassPage() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val selected = savedInstanceState?.getString("uri")?.let { Uri.parse(it) } ?: intent.data
-        if (selected != null) select(selected) else name = intent.getStringExtra(LOCAL).orEmpty()
+        if (selected != null) {
+            select(selected)
+        } else {
+            name = intent.getStringExtra(LOCAL).orEmpty()
+            if (name.isNotBlank()) submit(null)
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -66,6 +74,8 @@ class LchImportActivity : GlassPage() {
     private fun select(picked: Uri) {
         password.edit { replace(0, length, "") }
         preview = null
+        encrypted = false
+        enterPassword = false
         error = null
         uri = picked
         name = if (picked.scheme == "content") TableReader.displayName(this, picked, "备份.lch") else ""
@@ -73,6 +83,8 @@ class LchImportActivity : GlassPage() {
             uri = null
             name = ""
             error = "请选择 .lch 备份文件。"
+        } else {
+            submit(null)
         }
     }
 
@@ -87,7 +99,7 @@ class LchImportActivity : GlassPage() {
                     ArrowPreference(title = if (name.isBlank()) "选择备份文件" else "重新选择文件",
                         summary = name.ifBlank { "从本机或云盘选取 .lch 文件" }, enabled = !busy,
                         onClick = { picker.launch(arrayOf("*/*")) })
-                    if (name.isNotBlank() && data == null) {
+                    if (enterPassword && data == null) {
                         Column(Modifier.padding(16.dp)) {
                             Text("备份密码", fontSize = 17.sp)
                             BasicSecureTextField(state = password, enabled = !busy,
@@ -97,7 +109,6 @@ class LchImportActivity : GlassPage() {
                                 modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp)
                                     .background(colors.surface, RoundedCornerShape(14.dp)).padding(16.dp)
                                     .semantics { contentDescription = "备份密码" })
-                            Text("请输入 ZIP 密码，未加密可留空。仅在本机读取。", fontSize = 14.sp, color = colors.onSurfaceVariantSummary)
                         }
                     }
                 }
@@ -117,16 +128,34 @@ class LchImportActivity : GlassPage() {
                 }
             }
             item {
-                Text("账单、分类和关联账户将写入新账本。已有账本会保留。图片、短信、预算和周期规则需另行迁移。",
-                    group.padding(horizontal = 8.dp), color = colors.onSurfaceVariantSummary, fontSize = 14.sp)
-                error?.let { Text(it, group.padding(horizontal = 8.dp), color = colors.error) }
-                if (name.isNotBlank()) {
+                if (data != null) {
+                    Text("账单、分类和关联账户将写入新账本。已有账本会保留。图片、短信、预算和周期规则需另行迁移。",
+                        group.padding(horizontal = 8.dp), color = colors.onSurfaceVariantSummary, fontSize = 14.sp)
+                }
+                error?.let { Text(it, group.padding(horizontal = 8.dp),
+                    color = if (encrypted && !enterPassword) colors.onSurfaceVariantSummary else colors.error) }
+                if (encrypted && data == null && !busy) {
+                    TextButton(text = "改用小星记账 .xls 导入", modifier = group.fillMaxWidth(),
+                        colors = if (enterPassword) ButtonDefaults.textButtonColors() else ButtonDefaults.textButtonColorsPrimary(),
+                        onClick = {
+                            startActivity(Intent(this@LchImportActivity, ExportImportActivity::class.java)
+                                .putExtra(ExportImportActivity.EXTRA_XLS, true))
+                            finish()
+                        })
+                    if (!enterPassword) {
+                        TextButton(text = "我有备份密码", modifier = group.fillMaxWidth(), onClick = {
+                            error = null
+                            enterPassword = true
+                        })
+                    }
+                }
+                if (name.isNotBlank() && (busy || data != null || !encrypted || enterPassword)) {
                     TextButton(text = when {
                         busy && data != null -> "正在导入…"
                         busy -> "正在读取…"
                         data == null -> "读取并预览"
                         else -> "确认导入 " + data.count + " 笔"
-                    }, modifier = group.fillMaxWidth(), enabled = !busy,
+                    }, modifier = group.fillMaxWidth(), enabled = !busy && (data != null || !enterPassword || password.text.isNotEmpty()),
                         colors = ButtonDefaults.textButtonColorsPrimary(), onClick = { submit(data) })
                 }
             }
@@ -166,6 +195,7 @@ class LchImportActivity : GlassPage() {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ImportProblem) {
+                if (e.encrypted) encrypted = true
                 error = e.message
             } catch (e: Exception) {
                 error = if (data == null) "读取备份失败，请检查文件和授权。" else "导入失败，请检查剩余存储空间。"

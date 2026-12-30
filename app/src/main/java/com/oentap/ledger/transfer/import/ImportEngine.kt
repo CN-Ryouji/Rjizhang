@@ -99,7 +99,7 @@ class ImportEngine(private val db: AppDatabase) {
     private suspend fun saveRows(context: Context, result: ParseResult, options: ImportOptions): ImportResult {
         val bookId = options.bookId
         val now = System.currentTimeMillis()
-        val resolver = Resolver(db, bookId, options.accountMap, result.autoCreateAccounts)
+        val resolver = Resolver(db, bookId, options.accountMap, result.autoCreateAccounts, options.newAccountTypes)
 
         // 疑似重复索引：目标账本内「同一天 + 同金额 + 同收支类型」。
         // 原版 s4/a.java:339-342 命中也只打 sameImport 标记、照常进列表，绝不丢行。
@@ -281,7 +281,8 @@ class ImportEngine(private val db: AppDatabase) {
         private val db: AppDatabase,
         private val bookId: Long,
         private val accountMapping: Map<BillAccount, Long> = emptyMap(),
-        private val autoCreateAccounts: Boolean = false
+        private val autoCreateAccounts: Boolean = false,
+        private val newAccountTypes: Map<BillAccount, Int> = emptyMap()
     ) {
 
         private val accountIds = HashMap<BillAccount, Long>()
@@ -335,16 +336,13 @@ class ImportEngine(private val db: AppDatabase) {
                     else (it.type == AccountEntity.TYPE_BORROW) == key.borrowTarget
             }
             if (matched != null) return@getOrPut matched.id
-            val entity = AccountEntity(
-                name = key.name,
-                type = if (key.borrowTarget) AccountEntity.TYPE_BORROW else AccountEntity.TYPE_CASH,
-                balance = 0.0,
-                currency = 0,
+            val template = if (autoCreateAccounts) key.suggestAccount(newAccountTypes[key]) else {
+                AccountEntity(name = key.name, type = if (key.borrowTarget) AccountEntity.TYPE_BORROW else AccountEntity.TYPE_CASH)
+            }
+            val entity = template.copy(
                 order = System.currentTimeMillis(),
                 books = listOf(bookId),
-                bookId = bookId,
-                isInclude = true,
-                isRecordNetAssets = true
+                bookId = bookId
             )
             val id = db.accountDao().insert(entity)
             list.add(entity.copy(id = id))

@@ -1,5 +1,6 @@
 package com.oentap.ledger.transfer.lch
 
+import com.oentap.ledger.data.entity.AccountEntity
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -14,6 +15,17 @@ import net.lingala.zip4j.model.enums.EncryptionMethod
 
 class LchArchiveTest {
     @get:Rule val folder = TemporaryFolder()
+
+    @Test fun restoresOnlyBuiltInIconsAndRespectsExplicitTypes() {
+        val bank = LchRow(1, mapOf("name" to "备用", "type" to 2, "iconRes" to 12))
+        assertEquals("建设银行", bank.importedAccount(1).icon)
+        val wallet = LchRow(2, mapOf("name" to "支付宝", "type" to 0, "icon" to "微信钱包"))
+        assertEquals(AccountEntity.TYPE_CASH, wallet.importedAccount(2).type)
+        assertEquals("微信钱包", wallet.importedAccount(2).icon)
+        val other = LchRow(3, mapOf("name" to "余额宝", "type" to 101, "icon" to "file:unknown.jpg"))
+        assertEquals("余额宝", other.importedAccount(3).icon)
+        assertEquals(AccountEntity.TYPE_NET, other.importedAccount(3).type)
+    }
 
     // Synthetic two-book LMDB, encrypted with WinZip AES-256 by pyzipper.
     private val encrypted = requireNotNull(javaClass.getResourceAsStream("/ledger.lch")).use { it.readBytes() }
@@ -65,7 +77,8 @@ class LchArchiveTest {
         }
         val bytes = legacy.readBytes()
         val problem = assertThrows(ImportProblem::class.java) { read(charArrayOf(), bytes) }
-        assertTrue(problem.message.orEmpty().contains("密码"))
+        assertTrue(problem.encrypted)
+        assertTrue(problem.message.orEmpty().contains(".xls"))
         val preview = read("ledgerTest".toCharArray(), bytes)
         assertEquals(5, preview.count)
         assertEquals(read("ledgerTest".toCharArray()).fingerprint, preview.fingerprint)

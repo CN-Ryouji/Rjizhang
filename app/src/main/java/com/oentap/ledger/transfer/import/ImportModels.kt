@@ -144,7 +144,8 @@ data class ImportOptions(
     val onlySpeedingIncome: Boolean,
     val checkDuplicate: Boolean,
     /** 只包含已关联的账户，XLS 缺少的账户在确认导入后按原名创建。 */
-    val accountMap: Map<BillAccount, Long> = emptyMap()
+    val accountMap: Map<BillAccount, Long> = emptyMap(),
+    val newAccountTypes: Map<BillAccount, Int> = emptyMap()
 )
 
 /** 导入结果。 */

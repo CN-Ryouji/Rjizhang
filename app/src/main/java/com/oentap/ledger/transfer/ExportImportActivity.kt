@@ -46,6 +46,10 @@ class ExportImportActivity : TransferTabsActivity() {
     private fun handleIntent(intent: Intent?) {
         if (intent == null) return
         ImportSession.clearExternal()
+        if (intent.getBooleanExtra(EXTRA_XLS, false)) {
+            binding.viewpager.setCurrentItem(TAB_IMPORT, false)
+            return
+        }
         val uri: Uri = when (intent.action) {
             Intent.ACTION_SEND -> {
                 intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
@@ -104,6 +108,7 @@ class ExportImportActivity : TransferTabsActivity() {
 
         /** 原版 Intent extra "init"（int）。 */
         const val EXTRA_INIT = "init"
+        const val EXTRA_XLS = "openXlsImport"
 
         /** 入口：[tabIndex] 决定打开后停在哪一页，默认「账单导入」。 */
         fun start(context: Context, tabIndex: Int = TAB_IMPORT) {
