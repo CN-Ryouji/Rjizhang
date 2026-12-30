@@ -18,17 +18,19 @@ class ImportAccountTest {
         }
     }
 
-    @Test fun zaBankIsSearchableAndUsesTheSameIconForBothAccountTypes() {
-        for (type in listOf(AccountEntity.TYPE_DEBIT, AccountEntity.TYPE_CREDIT)) {
-            val banks = ExtraBanks.listOf(type)
-            val za = banks.single { it.name.startsWith("众安银行") }
-            assertEquals('Z', za.initial)
-            assertEquals("众安银行", ExtraAccountIcons.bankKey(za.id))
-            assertNotEquals(ExtraAccountIcons.drawableOfKey("众邦银行"), ExtraAccountIcons.bankDrawable(type, za.id))
-            for (query in listOf("众安", "眾安銀行", "ZA Bank", "zabank")) {
-                assertEquals(za, banks.single { ExtraBanks.matches(it.name, query) })
-            }
+    @Test fun zaBankIsSearchableOnlyInTheDebitCardPicker() {
+        val type = AccountEntity.TYPE_DEBIT
+        val banks = ExtraBanks.listOf(type)
+        val za = banks.single { it.name.startsWith("众安银行") }
+        assertEquals("众安银行储蓄卡", za.name)
+        assertEquals('Z', za.initial)
+        assertEquals("众安银行", ExtraAccountIcons.bankKey(za.id))
+        assertNotEquals(ExtraAccountIcons.drawableOfKey("众邦银行"), ExtraAccountIcons.bankDrawable(type, za.id))
+        for (query in listOf("众安", "眾安銀行", "ZA Bank", "zabank")) {
+            assertEquals(za, banks.single { ExtraBanks.matches(it.name, query) })
         }
+        assertTrue(ExtraBanks.listOf(AccountEntity.TYPE_CREDIT).none { it.name.startsWith("众安银行") })
+        assertTrue(ExtraBanks.listOf(AccountEntity.TYPE_CREDIT).any { it.name == "招商银行信用卡" })
     }
 
     @Test fun preservesNamesAndRecognizesSpecificProductsBeforeTheirPlatforms() {
@@ -47,7 +49,7 @@ class ImportAccountTest {
         check("中国银行储蓄卡（外币）", AccountEntity.TYPE_DEBIT, "中国银行")
         check("香港眾安銀行", AccountEntity.TYPE_DEBIT, "众安银行")
         check("ZA Bank (1234)", AccountEntity.TYPE_DEBIT, "众安银行")
-        check("众安银行信用卡", AccountEntity.TYPE_CREDIT, "众安银行")
+        check("众安银行储蓄卡", AccountEntity.TYPE_DEBIT, "众安银行")
         check("万事达储蓄卡", AccountEntity.TYPE_DEBIT, "万事达卡")
         check("示例银行储蓄卡", AccountEntity.TYPE_DEBIT, "储蓄卡")
         check("家庭备用金", AccountEntity.TYPE_CASH, "现金")

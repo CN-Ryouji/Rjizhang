@@ -135,7 +135,7 @@ object ExtraBanks {
 
     /**
      * 某个账户类型对应的候选列表：
-     * 1 储蓄卡 → 银行（名称带「储蓄卡」）；2 信用账户 → 花呗/白条/月付 + 银行（名称带「信用账户」）；3 网络账户 → 钱包类；
+     * 1 储蓄卡 → 银行（名称带「储蓄卡」）；2 信用账户 → 花呗/白条/月付 + 银行信用卡；3 网络账户 → 钱包类；
      * 其它类型原版直接 finish，这里返回空列表由调用方处理。
      */
     fun listOf(type: Int): List<ExtraBankItem> = when (type) {
@@ -143,7 +143,8 @@ object ExtraBanks {
             deposits.map { it.copy(name = it.name + "储蓄卡") } +
                 ExtraBankItem("自定义", CUSTOM_ID)
         AccountEntity.TYPE_CREDIT -> credits +
-            deposits.map { it.copy(name = it.name + "信用账户") } +
+            deposits.filterNot { it.name == "众安银行" }
+                .map { it.copy(name = it.name + "信用卡") } +
             ExtraBankItem("自定义", CUSTOM_ID)
         AccountEntity.TYPE_NET -> wallets + ExtraBankItem("自定义", 1003)
         else -> emptyList()

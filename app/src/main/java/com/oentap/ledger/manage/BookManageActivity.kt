@@ -4,213 +4,158 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.view.LayoutInflater
-import android.view.Menu
-import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import androidx.core.view.updateLayoutParams
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.GridLayoutManager
-import androidx.recyclerview.widget.ItemTouchHelper
+import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import androidx.room.withTransaction
 import com.oentap.ledger.R
+import com.oentap.ledger.appwidget.AppWidgetRefresher
 import com.oentap.ledger.core.Settings
-import com.oentap.ledger.core.base.XxActivity
 import com.oentap.ledger.core.util.ListSpacing
 import com.oentap.ledger.core.util.UiUtils
 import com.oentap.ledger.data.AppDatabase
 import com.oentap.ledger.data.entity.AccountBookEntity
-import com.oentap.ledger.extra.BookTemplateActivity
-import com.oentap.ledger.extra.ExtraBookCover
 import com.oentap.ledger.databinding.BookListActivityBinding
 import com.oentap.ledger.databinding.BookListItemBinding
+import com.oentap.ledger.extra.BookTemplateActivity
+import com.oentap.ledger.extra.ExtraBookCover
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.Text
 
-/**
- * 账本管理 / 选择账本（原版 book.BookManageActivity，布局 book_list_activity.xml）：
- * 网格展示账本封面与明细数量，点击切换当前账本，右上角「+」新建账本。
- *
- * 与原版对齐的部分：
- * * 菜单 activity_menu_book（搜索 / 添加账本 / 查看隐藏账本），隐藏账本页只有搜索；
- * * 普通模式只列非隐藏账本，隐藏账本模式下标题为 book_hide_title、只列隐藏账本；
- * * 搜索按账本名称过滤。
- */
-class BookManageActivity : XxActivity() {
-
-    private lateinit var binding: BookListActivityBinding
-    private lateinit var adapter: BookAdapter
-
-    private var hideMode = false
-
-    /** 原版 BookManageActivity.create(Context, hide, edit)：编辑模式下隐藏「编辑」按钮、标题变「账本管理」、点卡片进编辑。 */
-    private var editMode = false
-    private var keyword = ""
-    private var dragTouchHelper: ItemTouchHelper? = null
-
+/** 选择账本、管理账本和查看隐藏账本共用列表，管理模式下点击卡片直接编辑。 */
+class BookManageActivity : ManageActivity() {
+    private val bookList by lazy { BookListActivityBinding.inflate(layoutInflater) }
+    private val adapter = BookAdapter()
+    private val db by lazy { AppDatabase.get(this) }
+    private val settings by lazy { Settings.get(this) }
+    private val hideMode by lazy { intent.getBooleanExtra(EXTRA_HIDE, false) }
+    private val editMode by lazy { intent.getBooleanExtra(EXTRA_EDIT, false) }
+    private var switching by mutableStateOf(false)
     private val allBooks = mutableListOf<AccountBookEntity>()
     private val books = mutableListOf<AccountBookEntity>()
-    private val counts = mutableMapOf<Long, Long>()
+    private var counts = emptyMap<Long, Long>()
 
-    override fun initContentView() {
-        binding = BookListActivityBinding.inflate(layoutInflater)
-        setContentView(binding.root)
-    }
-
-    override fun initView(savedInstanceState: Bundle?) {
-        val settings = Settings.get(this)
-        // 原版 BookManageActivity.java:190-196：隐藏账本栏（x9.d.I）时直接提示并返回
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
         if (settings.hideBookBar) {
             toast(this, getString(R.string.home_book_no_open_tip))
             finish()
             return
         }
-        hideMode = intent.getBooleanExtra(EXTRA_HIDE, false)
-        editMode = intent.getBooleanExtra(EXTRA_EDIT, false)
-        // 原版 BookManageActivity：普通模式用 activity label book_title（选择账本），两位参数格式为
-        // book_edit（编辑态「账本管理」）/ book_hide_title（隐藏账本），隐藏态优先。
-        setActionBarTitle(
-            when {
-                hideMode -> R.string.book_hide_title
-                editMode -> R.string.book_edit
-                else -> R.string.book_title
+        pageTitle = getString(when {
+            hideMode -> R.string.book_hide_title
+            editMode -> R.string.book_edit
+            else -> R.string.book_title
+        })
+        val list = bookList.rvList
+        list.layoutManager = LinearLayoutManager(this)
+        list.addItemDecoration(ListSpacing(UiUtils.dp(this, 12f)))
+        list.adapter = adapter
+        ManageDrag.attach(list, canDrag = { keyword.isBlank() && it in books.indices }) { from, to ->
+            books.add(to, books.removeAt(from))
+            allBooks.add(to, allBooks.removeAt(from))
+            persistOrder()
+        }
+    }
+
+    @Composable
+    override fun Content() {
+        ManageList(bookList.root, getString(if (hideMode) R.string.book_hide_title else R.string.book)) {
+            if (!hideMode) {
+                ManageButton(R.drawable.ot_add, getString(R.string.book_add)) {
+                    startActivity(BookTemplateActivity.createIntent(this, keyword))
+                }
+            }
+        }
+        if (switching) {
+            Dialog(onDismissRequest = {}) {
+                Card { Text(getString(R.string.doing), Modifier.padding(24.dp)) }
+            }
+        }
+    }
+
+    override val pageActions: List<Pair<String, () -> Unit>>
+        get() = if (hideMode) emptyList() else listOf(
+            getString(R.string.book_show_hide) to {
+                startActivity(create(this, hideMode = true, editMode = editMode))
             }
         )
-        adapter = BookAdapter()
-        binding.rvList.layoutManager = GridLayoutManager(this, 1)
-        binding.rvList.addItemDecoration(ListSpacing(UiUtils.dp(this, 12f)))
-        binding.rvList.adapter = adapter
-        if (hideMode) binding.rvList.setEmptyView(binding.emptyView)
-        setupDrag()
-    }
 
-    /**
-     * 原版 BookManageActivity：长按账本卡片 startDrag 重排（网格四向），顺序写回 order。
-     * 工程里的 EmptySwipeRecyclerView 直接继承 RecyclerView，这里用 ItemTouchHelper 实现同样效果：
-     * 关闭长按整体拖动，改为卡片长按后才 startDrag（与原版 root 的 OnLongClickListener 一致）。
-     */
-    private fun setupDrag() {
-        val helper = ItemTouchHelper(object : ItemTouchHelper.Callback() {
-
-            override fun getMovementFlags(
-                recyclerView: RecyclerView,
-                viewHolder: RecyclerView.ViewHolder
-            ): Int = makeMovementFlags(
-                ItemTouchHelper.UP or ItemTouchHelper.DOWN or ItemTouchHelper.LEFT or ItemTouchHelper.RIGHT,
-                0
-            )
-
-            override fun onMove(
-                recyclerView: RecyclerView,
-                viewHolder: RecyclerView.ViewHolder,
-                target: RecyclerView.ViewHolder
-            ): Boolean {
-                val from = viewHolder.bindingAdapterPosition
-                val to = target.bindingAdapterPosition
-                if (from == RecyclerView.NO_POSITION || to == RecyclerView.NO_POSITION || from == to) return false
-                // 搜索结果是过滤后的子集，拖动会让 order 写乱，先禁用
-                if (keyword.isNotBlank()) return false
-                if (from !in books.indices || to !in books.indices) return false
-                books.add(to, books.removeAt(from))
-                adapter.notifyItemMoved(from, to)
-                persistOrder()
-                return true
-            }
-
-            override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) = Unit
-
-            override fun isLongPressDragEnabled(): Boolean = false
-
-            override fun isItemViewSwipeEnabled(): Boolean = false
-        })
-        helper.attachToRecyclerView(binding.rvList)
-        dragTouchHelper = helper
-    }
-
-    /** 拖动排序后把 0..n-1 写回账本 order。 */
     private fun persistOrder() {
+        val ids = books.map { it.id }
         lifecycleScope.launch {
-            val dao = AppDatabase.get(this@BookManageActivity).accountBookDao()
-            books.forEachIndexed { index, entity ->
-                if (entity.order != index.toLong()) {
-                    entity.order = index.toLong()
-                    dao.update(entity)
+            db.withTransaction {
+                val dao = db.accountBookDao()
+                val byId = dao.all().associateBy { it.id }
+                ids.forEachIndexed { index, id ->
+                    val book = byId[id] ?: return@forEachIndexed
+                    if (book.order != index.toLong()) dao.update(book.copy(order = index.toLong()))
                 }
             }
         }
     }
 
-    /** 原版 BookManageActivity.onCreateOptionsMenu：隐藏账本模式只保留搜索。 */
-    override fun onCreateOptionsMenu(menu: Menu): Boolean {
-        if (hideMode) {
-            menuInflater.inflate(R.menu.common_action_menu_search_view, menu)
-        } else {
-            menuInflater.inflate(R.menu.activity_menu_book, menu)
-        }
-        menu.setupManageSearch { text ->
-            keyword = text
-            applyFilter()
-        }
-        return true
-    }
-
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        when (item.itemId) {
-            R.id.action_add -> {
-                // 原版 action_add：先进入 BookTemplateActivity 选择模板
-                startActivity(BookTemplateActivity.createIntent(this, keyword.trim()))
-                return true
-            }
-            R.id.action_show_hidden -> {
-                startActivity(create(this, hideMode = true, editMode = editMode))
-                return true
-            }
-        }
-        return super.onOptionsItemSelected(item)
-    }
-
-    override fun getAppBarLiftTargetView(view: View?): View = binding.rvList
-
     override fun onResume() {
         super.onResume()
-        if (::binding.isInitialized) lifecycleScope.launch { reload() }
+        if (!isFinishing) lifecycleScope.launch { reload() }
     }
 
     private suspend fun reload() {
-        val db = AppDatabase.get(this)
+        val items = db.accountBookDao().all().filter { it.isHide == hideMode }
+        counts = items.associate { it.id to db.detailDao().count(it.id) }
         allBooks.clear()
-        // 原版：普通模式排除隐藏账本，隐藏账本模式只列隐藏账本
-        allBooks.addAll(db.accountBookDao().all().filter { it.isHide == hideMode })
-        counts.clear()
-        allBooks.forEach { counts[it.id] = db.detailDao().count(it.id) }
+        allBooks.addAll(items)
         applyFilter()
     }
 
-    private fun applyFilter() {
+    override fun applyFilter() {
         books.clear()
-        if (keyword.isBlank()) {
-            books.addAll(allBooks)
-        } else {
-            books.addAll(allBooks.filter { it.name.contains(keyword, ignoreCase = true) })
-        }
+        allBooks.filterTo(books) { it.name.contains(keyword, ignoreCase = true) }
+        bookList.emptyView.setText(when {
+            keyword.isNotEmpty() -> R.string.book_search_empty
+            hideMode -> R.string.book_hide_empty
+            else -> R.string.book_empty
+        })
+        bookList.rvList.setEmptyView(bookList.emptyView)
         adapter.notifyDataSetChanged()
     }
 
     private fun switchBook(book: AccountBookEntity) {
-        val settings = Settings.get(this)
-        val previousCurrency = allBooks.firstOrNull { it.id == settings.currentBookId }?.currency ?: 0
-        settings.currentBookId = book.id
-        // 组件按「当前账本」算数，切完账本要立刻重绘（原版 book/f.java:314 AppWidget.c）
-        runCatching { com.oentap.ledger.appwidget.AppWidgetRefresher.refresh(this) }
-        setResult(RESULT_OK, Intent().putExtra(RESULT_BOOK_ID, book.id))
-        // 原版 book/BookManageActivity.changeBook：两边本位币不同时先按新本位币重算历史明细再切。
-        if (!BaseCurrencyRecalc.needed(previousCurrency, book.currency)) {
-            finish()
-            return
-        }
-        showLoadingDialog(R.string.doing)
+        if (switching) return
+        val previousCurrency = allBooks.firstOrNull { it.id == settings.currentBookId }?.currency
         lifecycleScope.launch {
-            runCatching { BaseCurrencyRecalc.recalc(AppDatabase.get(this@BookManageActivity), book.id, book.currency) }
-            dismissLoadingDialog()
+            if (previousCurrency != book.currency) {
+                switching = true
+                try {
+                    val oldCurrency = previousCurrency ?: db.accountBookDao().find(settings.currentBookId)?.currency ?: 0
+                    if (BaseCurrencyRecalc.needed(oldCurrency, book.currency)) {
+                        BaseCurrencyRecalc.recalc(db, book.id, book.currency)
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    toast(this@BookManageActivity, "账本切换失败，请重试")
+                    return@launch
+                } finally {
+                    switching = false
+                }
+            }
+            settings.currentBookId = book.id
+            runCatching { AppWidgetRefresher.refresh(this@BookManageActivity) }
+            setResult(RESULT_OK, Intent().putExtra(RESULT_BOOK_ID, book.id))
             finish()
         }
     }
@@ -229,7 +174,7 @@ class BookManageActivity : XxActivity() {
             val view = holder.binding
             view.tvName.text = book.name
             view.tvSubName.text = getString(R.string.book_item_sub, counts[book.id] ?: 0L)
-            val selected = Settings.get(this@BookManageActivity).currentBookId == book.id
+            val selected = settings.currentBookId == book.id
             val image = view.imgBg
             val art = ExtraBookCover.artwork(book.icon)
             // Each glass cover has its subject on the right of the panoramic image.
@@ -255,10 +200,6 @@ class BookManageActivity : XxActivity() {
                 } else {
                     switchBook(book)
                 }
-            }
-            view.root.setOnLongClickListener {
-                dragTouchHelper?.startDrag(holder)
-                true
             }
         }
     }

@@ -1,5 +1,6 @@
 package com.oentap.ledger.manage
 
+import android.view.View
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -50,38 +51,49 @@ abstract class ManageActivity : GlassPage() {
     }
 
     @Composable
-    final override fun Content() {
+    override fun Content() {
+        ManageList(binding.root)
+    }
+
+    @Composable
+    protected fun ManageList(
+        view: View,
+        searchTitle: String = pageTitle.removeSuffix("管理"),
+        actions: @Composable () -> Unit = {}
+    ) {
         val choosing = batchMode || transferTip != null
         BackHandler(enabled = choosing || searching) {
             if (choosing) exitMode() else toggleSearch()
         }
         ListPage(pageTitle, actions = {
             if (searchable) {
-                GlassIconButton(onClick = ::toggleSearch) {
-                    Icon(painterResource(R.drawable.ot_search), if (searching) "关闭搜索" else "搜索",
-                        Modifier.size(23.dp), tint = MiuixTheme.colorScheme.onSurface)
-                }
+                ManageButton(R.drawable.ot_search, if (searching) "关闭搜索" else "搜索", ::toggleSearch)
             }
+            actions()
             val options = pageActions
             if (options.isNotEmpty()) {
-                GlassIconButton(onClick = {
+                ManageButton(R.drawable.ot_more, "更多操作") {
                     chooseOne("更多操作", options.map { it.first }, -1) { options[it].second() }
-                }) {
-                    Icon(painterResource(R.drawable.ot_more), "更多操作", Modifier.size(23.dp),
-                        tint = MiuixTheme.colorScheme.onSurface)
                 }
             }
         }) {
             if (searching) {
                 val focus = remember { FocusRequester() }
-                PickerSearch(pageTitle.removeSuffix("管理"), query, Modifier.focusRequester(focus)) {
+                PickerSearch(searchTitle, query, Modifier.focusRequester(focus)) {
                     query = it
                     applyFilter()
                 }
                 LaunchedEffect(focus) { focus.requestFocus() }
             }
             transferTip?.let { LedgerNotice(it, Modifier.padding(bottom = 10.dp)) }
-            AndroidView(factory = { binding.root }, modifier = Modifier.fillMaxWidth().weight(1f))
+            AndroidView(factory = { view }, modifier = Modifier.fillMaxWidth().weight(1f))
+        }
+    }
+
+    @Composable
+    protected fun ManageButton(icon: Int, label: String, onClick: () -> Unit) {
+        GlassIconButton(onClick = onClick) {
+            Icon(painterResource(icon), label, Modifier.size(23.dp), tint = MiuixTheme.colorScheme.onSurface)
         }
     }
 }

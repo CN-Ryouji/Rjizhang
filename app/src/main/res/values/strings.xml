@@ -636,10 +636,12 @@ Documents/一点记/数据备份
     <string name="book_delete_not_allow_msg">内置账本不允许删除，可以选择隐藏它哦。如果您希望删除当前账本下的所有明细数据，可以点击【清空明细】按钮。</string>
     <string name="book_delete_not_allow_msg2">该账本正在使用中，请先切换至其他账本，再进行删除。</string>
     <string name="book_edit">账本管理</string>
+    <string name="book_empty">暂无可见账本</string>
     <string name="book_hide_empty">当前没有隐藏的账本</string>
     <string name="book_hide_title">隐藏账本</string>
     <string name="book_item_sub">共 %d 笔明细</string>
     <string name="book_name">账本名称</string>
+    <string name="book_search_empty">没有找到匹配的账本</string>
     <string name="book_show_hide">查看隐藏账本</string>
     <string name="book_sort">账本排序</string>
     <string name="book_template">选择账本模板</string>

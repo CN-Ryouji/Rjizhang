@@ -2,10 +2,8 @@ package com.oentap.ledger.manage
 
 import com.oentap.ledger.widget.BookSelectSheet
 import android.content.Context
-import android.view.Menu
 import android.view.View
 import android.view.animation.AnimationUtils
-import androidx.appcompat.widget.SearchView
 import com.oentap.ledger.R
 import com.oentap.ledger.data.AppDatabase
 import com.oentap.ledger.data.entity.AccountBookEntity
@@ -19,10 +17,9 @@ import com.oentap.ledger.data.entity.TagGroupEntity
 import com.oentap.ledger.databinding.DetailTypeBatchEditLayoutBinding
 
 /**
- * 管理页的「搜索 + 批量操作」共用实现。
+ * 管理页的批量操作。
  *
  * 对应原版：
- * * 搜索菜单 BaseManageActivity.onCreateOptionsMenu（菜单资源 activity_menu_base_manage）；
  * * 批量模式 BaseManageViewModel.mSelectSet / selectAll / selectNone / copyAll / deleteAll；
  * * 批量底栏 BaseManageActivity.initBatchEditLayout + detail_type_batch_edit_layout。
  */
@@ -108,24 +105,6 @@ internal class ManageBatchBar(
         layout.tvGroup.isEnabled = enabled
         layout.tvCount.text = count.toString()
     }
-}
-
-/** 管理页右上角搜索菜单（原版 BaseManageActivity.onCreateOptionsMenu）。 */
-internal fun Menu.setupManageSearch(onQueryTextChange: (String) -> Unit) {
-    val item = findItem(R.id.action_search) ?: return
-    val searchView = item.actionView as? SearchView ?: return
-    val context = searchView.context
-    searchView.queryHint = context.getString(R.string.action_search)
-    searchView.maxWidth = context.resources.displayMetrics.widthPixels -
-        context.resources.getDimensionPixelOffset(R.dimen.content_margin)
-    searchView.setOnQueryTextListener(object : SearchView.OnQueryTextListener {
-        override fun onQueryTextSubmit(query: String?): Boolean = false
-
-        override fun onQueryTextChange(newText: String?): Boolean {
-            onQueryTextChange(newText.orEmpty().trim())
-            return true
-        }
-    })
 }
 
 /** 按原版 string-array 的下标顺序取出操作项。 */

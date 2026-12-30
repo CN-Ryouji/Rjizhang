@@ -191,9 +191,8 @@ object AccountBanks {
                 creditNames.forEach { name ->
                     list.add(AccountBankItem(name, netIcons[name] ?: fallback))
                 }
-                val suffix = AccountTypes.nameOf(context, type)
-                bankNames.forEach { name ->
-                    list.add(AccountBankItem(name + suffix, bankIcons[name] ?: fallback))
+                bankNames.filterNot { it == "众安银行" }.forEach { name ->
+                    list.add(AccountBankItem(name + "信用卡", bankIcons[name] ?: fallback))
                 }
             }
             else -> {
