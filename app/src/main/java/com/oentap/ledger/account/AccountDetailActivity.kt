@@ -1,5 +1,7 @@
 package com.oentap.ledger.account
 
+import com.oentap.ledger.ui.LedgerAction
+import com.oentap.ledger.ui.showLedgerActions
 import com.oentap.ledger.ui.showLedgerMessage
 import com.oentap.ledger.ui.confirmWithOption
 import android.content.ClipData
@@ -7,8 +9,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.view.Menu
-import android.view.MenuItem
 import android.view.View
 import android.widget.Toast
 import androidx.lifecycle.lifecycleScope
@@ -17,10 +17,9 @@ import androidx.recyclerview.widget.SimpleItemAnimator
 import com.google.android.material.color.MaterialColors
 import com.oentap.ledger.R
 import com.oentap.ledger.core.Settings
-import com.oentap.ledger.core.base.XxActivity
+import com.oentap.ledger.core.base.GlassViewActivity
 import com.oentap.ledger.core.util.AmountUtils
 import com.oentap.ledger.core.util.DateUtils
-import com.oentap.ledger.core.util.InsetsUtils
 import com.oentap.ledger.data.AppDatabase
 import com.oentap.ledger.data.entity.AccountEntity
 import com.oentap.ledger.data.entity.DetailEntity
@@ -38,7 +37,7 @@ import kotlinx.coroutines.launch
  * 账户详情（原版 AccountDetailActivity + account_detail_activity.xml + header）：
  * 账户信息头（余额 / 本月收支 / 信用账单日还款日可用额度 / 卡号）+ 该账户的明细列表。
  */
-class AccountDetailActivity : XxActivity() {
+class AccountDetailActivity : GlassViewActivity() {
 
     private lateinit var binding: AccountDetailActivityBinding
     private lateinit var repository: AccountRepository
@@ -71,11 +70,12 @@ class AccountDetailActivity : XxActivity() {
         repository = AccountRepository(AppDatabase.get(this))
         accountId = intent.getLongExtra(EXTRA_ACCOUNT_ID, 0L)
         binding.layoutEdit.root.visibility = View.GONE
-        // 原版 fab 距屏幕底 40dp = fab_margin 16dp + 手势/三键导航栏高度
-        InsetsUtils.setNavigationBarMargin(
-            binding.fab,
-            resources.getDimensionPixelSize(R.dimen.fab_margin)
-        )
+        topActions = {
+            PageAction(R.drawable.ot_edit, getString(R.string.action_edit)) {
+                account?.let { AccountEditActivity.startToEdit(this@AccountDetailActivity, it) }
+            }
+            PageAction(R.drawable.ot_more, "更多操作", ::showAccountActions)
+        }
         setupList()
         binding.fab.setOnClickListener {
             // 原版 account/o.java case1 → DetailCreateStarter.startToCreateNew(context, entity)
@@ -196,9 +196,8 @@ class AccountDetailActivity : XxActivity() {
             creditFeeInfo = null
         }
 
-        toolbar.title = entity.name
-        toolbar.subtitle = entity.remark
-        invalidateOptionsMenu()
+        pageTitle = entity.name
+        setActionBarSubtitle(entity.remark)
 
         groups = repository.detailsOf(accountId, all)
             .groupBy { DateUtils.dayStart(it.time) }
@@ -546,82 +545,46 @@ class AccountDetailActivity : XxActivity() {
 
     // ---------------- 菜单 ----------------
 
-    override fun onCreateOptionsMenu(menu: Menu): Boolean {
-        menuInflater.inflate(R.menu.activity_menu_account_detail, menu)
-        val entity = account
-        val credit = entity != null && AccountTypes.isCredit(entity.type)
-        setVisible(menu, R.id.action_installment, credit)
-        setVisible(menu, R.id.action_credit_fee, credit)
-        setVisible(menu, R.id.action_mask, credit)
-        setVisible(menu, R.id.action_search, true)
-        setVisible(menu, R.id.action_reconciliation, true)
-        setVisible(menu, R.id.action_balance_tip, entity != null && entity.type != AccountEntity.TYPE_BORROW)
-        val hideItem = menu.findItem(R.id.action_hide)
-        if (hideItem != null) {
-            hideItem.isVisible = entity != null && entity.hideType == AccountEntity.HIDE_TYPE_NORMAL
-            hideItem.setTitle(
-                if (entity?.isHide == true) R.string.account_hidden_cancel else R.string.account_hidden
-            )
-        }
-        return true
-    }
+    private fun showAccountActions() {
+        val entity = account ?: return
+        fun action(label: Int, icon: Int, destructive: Boolean = false, onClick: () -> Unit) =
+            LedgerAction(getString(label), icon, destructive) {
+                headerBinding?.tvTips?.hide()
+                onClick()
+            }
 
-    private fun setVisible(menu: Menu, itemId: Int, visible: Boolean) {
-        menu.findItem(itemId)?.let { it.isVisible = visible }
-    }
-
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        // 原版 :335-338：除「编辑」外任何菜单项都先关闭信用卡提示条。
-        if (item.itemId != R.id.action_edit) headerBinding?.tvTips?.hide()
-        when (item.itemId) {
-            R.id.action_edit -> {
-                account?.let { AccountEditActivity.startToEdit(this, it) }
-                return true
+        val actions = buildList {
+            add(action(R.string.account_edit, R.drawable.ot_search) {
+                SearchActivity.startForBatch(this@AccountDetailActivity, DetailFilter(accountIds = longArrayOf(accountId)), 0L)
+            })
+            add(action(R.string.account_reconciliation, R.drawable.ot_receipt) {
+                com.oentap.ledger.extra.AccountDetailCheckActivity.start(this@AccountDetailActivity, accountId)
+            })
+            if (entity.type != AccountEntity.TYPE_BORROW) {
+                add(action(R.string.account_balance_tip, R.drawable.ot_bell) {
+                    com.oentap.ledger.extra.AccountBalanceNotifyActivity.start(this@AccountDetailActivity, accountId)
+                })
             }
-            R.id.action_hide -> {
-                toggleHide()
-                return true
+            add(action(R.string.account_create_expire_title, R.drawable.ot_calendar) {
+                com.oentap.ledger.extra.AccountExpireNotifyActivity.start(this@AccountDetailActivity, accountId)
+            })
+            if (AccountTypes.isCredit(entity.type)) {
+                add(action(R.string.credit_fee_label, R.drawable.ot_card) {
+                    com.oentap.ledger.extra.CreditManageFeeActivity.start(this@AccountDetailActivity, accountId)
+                })
+                add(action(R.string.cycle_add_installment_manage, R.drawable.ot_cycle) {
+                    com.oentap.ledger.budget.CycleListActivity.start(this@AccountDetailActivity, accountId)
+                })
+                add(action(R.string.account_credit_repay_mark, R.drawable.ot_check, onClick = ::markRepay))
             }
-            R.id.action_delete -> {
-                confirmDelete()
-                return true
+            if (entity.hideType == AccountEntity.HIDE_TYPE_NORMAL) {
+                val label = if (entity.isHide) R.string.account_hidden_cancel else R.string.account_hidden
+                val icon = if (entity.isHide) R.drawable.ot_eye else R.drawable.ot_eye_off
+                add(action(label, icon, onClick = ::toggleHide))
             }
-            R.id.action_search -> {
-                // 原版 :341 SearchActivity.start(this, accountId) → init=accountId →
-                // SearchViewModel 用 DetailFilterModel.f1762i = {accountId} 过滤。
-                SearchActivity.startForBatch(
-                    this,
-                    DetailFilter(accountIds = longArrayOf(accountId)),
-                    0L
-                )
-                return true
-            }
-            R.id.action_reconciliation -> {
-                com.oentap.ledger.extra.AccountDetailCheckActivity.start(this, accountId)
-                return true
-            }
-            R.id.action_balance_tip -> {
-                com.oentap.ledger.extra.AccountBalanceNotifyActivity.start(this, accountId)
-                return true
-            }
-            R.id.action_expire_tip -> {
-                com.oentap.ledger.extra.AccountExpireNotifyActivity.start(this, accountId)
-                return true
-            }
-            R.id.action_credit_fee -> {
-                com.oentap.ledger.extra.CreditManageFeeActivity.start(this, accountId)
-                return true
-            }
-            R.id.action_installment -> {
-                com.oentap.ledger.budget.CycleListActivity.start(this, accountId)
-                return true
-            }
-            R.id.action_mask -> {
-                markRepay()
-                return true
-            }
+            add(action(R.string.action_delete, R.drawable.ot_trash, destructive = true, onClick = ::confirmDelete))
         }
-        return super.onOptionsItemSelected(item)
+        showLedgerActions(entity.name, actions)
     }
 
     /** 原版 account/o.java case3：点余额弹金额键盘，差额按勾选写「收支」或「余额变更」明细。 */
@@ -695,7 +658,6 @@ class AccountDetailActivity : XxActivity() {
         entity.isHide = !entity.isHide
         lifecycleScope.launch {
             repository.update(entity)
-            invalidateOptionsMenu()
             toast(getString(if (entity.isHide) R.string.account_hidden_tip_hide else R.string.account_hidden_tip_show))
         }
     }

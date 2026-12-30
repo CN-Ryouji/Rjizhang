@@ -7,8 +7,6 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.view.Menu
-import android.view.MenuItem
 import android.view.View
 import androidx.lifecycle.lifecycleScope
 import com.oentap.ledger.R
@@ -64,6 +62,7 @@ class FamilyCardActivity : XxSettingActivity() {
         val cycleId = intent.getLongExtra(EXTRA_CYCLE_ID, -1L)
         editMode = cycleId > 0L
         setActionBarTitle(getString(R.string.cycle_family))
+        helpAction = { showLedgerMessage(getText(R.string.cycle_family), getText(R.string.cycle_family_help)) }
 
         ledgerFormActions(if (editMode) "保存修改" else "创建亲情卡", if (editMode) ::confirmDelete else null, ::save)
 
@@ -254,19 +253,6 @@ class FamilyCardActivity : XxSettingActivity() {
                 finish()
             }
         }
-    }
-
-    // ---------------- 菜单 ----------------
-
-    override fun onCreateOptionsMenu(menu: Menu): Boolean {
-        menuInflater.inflate(R.menu.common_action_menu_info_circle, menu)
-        return true
-    }
-
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        if (item.itemId != R.id.action_info) return super.onOptionsItemSelected(item)
-        showLedgerMessage(getText(R.string.cycle_family), getText(R.string.cycle_family_help))
-        return true
     }
 
     // ---------------- 时间计算 ----------------

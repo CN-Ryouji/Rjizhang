@@ -7,8 +7,7 @@ import android.widget.Toast
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.oentap.ledger.R
-import com.oentap.ledger.core.base.XxActivity
-import com.oentap.ledger.core.util.InsetsUtils
+import com.oentap.ledger.core.base.GlassViewActivity
 import com.oentap.ledger.data.AppDatabase
 import com.oentap.ledger.data.entity.AccountBookEntity
 import com.oentap.ledger.databinding.SettingAppWidgetDataActivityBinding
@@ -24,7 +23,7 @@ import kotlinx.coroutines.launch
  * [MiuiWidgetDataSettingActivity]（隐藏预览与安卓组件设置）、
  * [MiuiWidgetDataSettingActivity2]（额外显示第三栏与账本提示）。
  */
-open class AppWidgetDataSettingActivity : XxActivity() {
+open class AppWidgetDataSettingActivity : GlassViewActivity() {
 
     protected lateinit var binding: SettingAppWidgetDataActivityBinding
 
@@ -38,22 +37,10 @@ open class AppWidgetDataSettingActivity : XxActivity() {
         setContentView(binding.root)
     }
 
-    /** 本页内容不参与 AppBar 的滚动提升（原版 getAppBarLiftTargetView 返回 null）。 */
-    override fun getAppBarLiftTargetView(view: View?): View? = null
-
     override fun initView(savedInstanceState: Bundle?) {
         config = WidgetPrefs.load(this)
-        toolbar.title = getString(R.string.setting_app_widget_title)
-        // 原版 onCreateOptionsMenu：common_action_menu_info_circle，问号打开 support/common/widget.html
-        toolbar.inflateMenu(R.menu.common_action_menu_info_circle)
-        toolbar.setOnMenuItemClickListener { item ->
-            if (item.itemId == R.id.action_info) {
-                com.oentap.ledger.extra.HelpActivity.start(this, "file:///android_asset/support/common/widget.html")
-                true
-            } else {
-                false
-            }
-        }
+        pageTitle = getString(R.string.setting_app_widget_title)
+        helpAction = { com.oentap.ledger.extra.HelpActivity.start(this, "file:///android_asset/support/common/widget.html") }
         bindPreview()
         bindRows()
         loadBooks()
@@ -154,7 +141,6 @@ open class AppWidgetDataSettingActivity : XxActivity() {
         }
 
         binding.btnSave.setOnClickListener { save() }
-        InsetsUtils.setNavigationBarPadding(binding.bottomBar)
         updateAction()
     }
 

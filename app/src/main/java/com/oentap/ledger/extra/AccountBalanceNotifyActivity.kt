@@ -43,7 +43,7 @@ class AccountBalanceNotifyActivity : XxSettingActivity() {
 
     override fun initView(savedInstanceState: Bundle?) {
         accountId = intent.getLongExtra(EXTRA_ID, -1L)
-        toolbar.title = getString(R.string.account_balance_notify_title)
+        pageTitle = getString(R.string.account_balance_notify_title)
 
         binding.ckbOpen.setOnCheckedChangeListener { _, checked ->
             binding.layoutSetting.visibility = if (checked) View.VISIBLE else View.GONE
@@ -121,7 +121,7 @@ class AccountBalanceNotifyActivity : XxSettingActivity() {
 
     private fun save() {
         lifecycleScope.launch {
-            if (binding.ckbOpen.getSwitch().isChecked) {
+            if (binding.ckbOpen.isChecked) {
                 ExtraBalanceNotifyStore.save(database, accountId, entity)
             } else {
                 ExtraBalanceNotifyStore.delete(database, accountId)

@@ -32,7 +32,7 @@ class AccountSortHomeActivity : XxSettingActivity() {
     }
 
     override fun initView(savedInstanceState: Bundle?) {
-        toolbar.title = getString(R.string.account_sort_manage)
+        pageTitle = getString(R.string.account_sort_manage)
         lifecycleScope.launch { load() }
 
         binding.tvGroupSort.setOnClickListener { AccountGroupSortActivity.start(this) }

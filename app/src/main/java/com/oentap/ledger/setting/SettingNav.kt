@@ -1,25 +1,49 @@
 package com.oentap.ledger.setting
 
-import com.oentap.ledger.ui.Choice
-import com.oentap.ledger.ui.ChoicePanel
-import com.oentap.ledger.ui.showLedgerPicker
-import com.oentap.ledger.ui.showLedgerMessage
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import com.oentap.ledger.R
+import com.oentap.ledger.ui.Choice
+import com.oentap.ledger.ui.ChoicePanel
+import com.oentap.ledger.ui.PickerChip
+import com.oentap.ledger.ui.PickerPanel
+import com.oentap.ledger.ui.chooseOne
+import com.oentap.ledger.ui.showLedgerMessage
+import com.oentap.ledger.ui.showLedgerPicker
+import com.oentap.ledger.widget.CommonSettingTextView
 
-/**
- * 设置模块的跳转与弹窗小工具。
- *
- * 弹窗全部复刻原版 com.cxincx.xxjz.widget.dialog.d 的用法：
- * [list] / [listRes] / [listArray] 对应 d.m / d.k / d.n（普通条目列表，点一条即回调，不是单选圆点）。
- *
- * 设置各页的目标页面分布在不同模块（备份、导入导出、类别管理等），[open] 按候选类名依次尝试，
- * 目标页启动异常时记录日志而不崩溃。
- */
+/** 单选项按索引关联行内短文案和弹窗选项，取消选择时保留原值。 */
+internal fun CommonSettingTextView.bindChoice(
+    items: List<String>,
+    initial: Int,
+    labels: List<String> = items,
+    onPick: (Int) -> Unit
+) {
+    var selected = initial.coerceIn(items.indices)
+    setText(labels[selected])
+    setOnClickListener {
+        context.chooseOne(title, items, selected) { index ->
+            selected = index
+            setText(labels[index])
+            onPick(index)
+        }
+    }
+}
+
+/** 设置模块的跳转与弹窗。 */
 object SettingNav {
 
     /** 依次尝试候选类名，成功打开返回 true。 */
@@ -71,91 +95,32 @@ object SettingNav {
         Toast.makeText(context, resId, Toast.LENGTH_SHORT).show()
     }
 
-    // ---------------- 原版 dialog.d 的列表弹窗 ----------------
-
-    /**
-     * 普通条目列表（原版 d.m / d.l）：
-     * [cancelable] 为 true 时追加「取消」按钮，其余情况点空白关闭。
-     */
-    fun list(
+    /** 每月起始日和整点提醒共用数字网格，点选后立即保存。 */
+    fun numberGrid(
         context: Context,
-        title: CharSequence?,
-        items: Array<String>,
-        cancelable: Boolean = false,
-        onCancel: (() -> Unit)? = null,
+        title: String,
+        labels: List<String>,
+        selectedIndex: Int,
         onPick: (Int) -> Unit
     ) {
-        showItems(context, title, items, cancelable, onCancel, onPick)
-    }
-
-    /** 带标题 + 取消按钮（原版 d.m 传 true）。 */
-    fun listRes(
-        context: Context,
-        titleRes: Int,
-        items: Array<String>,
-        cancelable: Boolean = true,
-        onCancel: (() -> Unit)? = null,
-        onPick: (Int) -> Unit
-    ) {
-        showItems(context, context.getString(titleRes), items, cancelable, onCancel, onPick)
-    }
-
-    /** 无标题列表（原版 d.k：直接 setItems(arrayRes)）。 */
-    fun listArray(context: Context, arrayRes: Int, onPick: (Int) -> Unit) {
-        listArray(context, null, arrayRes, onPick = onPick)
-    }
-
-    /** 带标题的数组列表。 */
-    fun listArray(
-        context: Context,
-        title: CharSequence?,
-        arrayRes: Int,
-        cancelable: Boolean = false,
-        onCancel: (() -> Unit)? = null,
-        onPick: (Int) -> Unit
-    ) {
-        val items = context.resources.getStringArray(arrayRes)
-        showItems(context, title, items, cancelable, onCancel, onPick)
-    }
-
-    /**
-     * 贴在某个 View 上的弹出菜单（原版 dialog.d.q：PopupMenu + view/gravity，点一条即回调）。
-     * 原版用于首页「最近明细条数」和偏好设置「按键大小」。
-     */
-    fun popup(
-        view: android.view.View,
-        items: Array<String>,
-        gravity: Int = 0,
-        onPick: (Int) -> Unit
-    ) {
-        try {
-            val menu = androidx.appcompat.widget.PopupMenu(view.context, view, gravity)
-            for (index in items.indices) {
-                menu.menu.add(0, index + 1000, index, items[index])
+        context.showLedgerPicker { close ->
+            PickerPanel(title, close) {
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(72.dp),
+                    state = rememberLazyGridState(initialFirstVisibleItemIndex = selectedIndex),
+                    modifier = Modifier.fillMaxWidth().weight(1f, fill = false).selectableGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(labels.size) { index ->
+                        val checked = index == selectedIndex
+                        PickerChip(labels[index], checked, Modifier.semantics { selected = checked }) {
+                            close()
+                            onPick(index)
+                        }
+                    }
+                }
             }
-            menu.setOnMenuItemClickListener { item ->
-                onPick(item.order)
-                true
-            }
-            menu.show()
-        } catch (e: Exception) {
-            // 与原版一样静默忽略弹窗失败
-        }
-    }
-
-    private fun showItems(
-        context: Context,
-        title: CharSequence?,
-        items: Array<String>,
-        cancelable: Boolean,
-        onCancel: (() -> Unit)? = null,
-        onPick: (Int) -> Unit
-    ) {
-        val cancel = onCancel.takeIf { cancelable }
-        val choices = items.mapIndexed { index, name -> Choice(index.toLong(), name) }
-        context.showLedgerPicker(onCancel = cancel) { close ->
-            ChoicePanel(title?.toString() ?: "请选择", choices, emptyList(), close, onCancel = cancel,
-                onPick = { ids, _ -> onPick(ids.single().toInt()) })
         }
     }
 

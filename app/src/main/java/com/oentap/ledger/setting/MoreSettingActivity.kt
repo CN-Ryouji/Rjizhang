@@ -28,7 +28,7 @@ class MoreSettingActivity : XxSettingActivity() {
     }
 
     override fun initView(savedInstanceState: Bundle?) {
-        toolbar.title = getString(R.string.setting_app_more)
+        pageTitle = getString(R.string.setting_app_more)
 
         // 原版 tvAppWidget -> AppWidgetDataSettingActivity
         binding.tvAppWidget.setOnClickListener {

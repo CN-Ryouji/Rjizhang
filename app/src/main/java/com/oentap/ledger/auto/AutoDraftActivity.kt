@@ -5,8 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.view.LayoutInflater
-import android.view.Menu
-import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
 import androidx.lifecycle.lifecycleScope
@@ -14,7 +12,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.oentap.ledger.R
 import com.oentap.ledger.widget.CommonLinearLayoutManager
 import com.oentap.ledger.auto.data.AutoSourceMeta
-import com.oentap.ledger.core.base.XxActivity
+import com.oentap.ledger.core.base.GlassViewActivity
 import com.oentap.ledger.core.util.DateUtils
 import com.oentap.ledger.data.AppDatabase
 import com.oentap.ledger.data.entity.AutoDraftEntity
@@ -27,7 +25,7 @@ import kotlinx.coroutines.launch
  *
  * 点草稿确认入账，长按删除。手选分类显示在摘要里。
  */
-class AutoDraftActivity : XxActivity() {
+class AutoDraftActivity : GlassViewActivity() {
 
     private lateinit var binding: AutoDraftActivityBinding
     private lateinit var adapter: DraftAdapter
@@ -38,10 +36,9 @@ class AutoDraftActivity : XxActivity() {
         setContentView(binding.root)
     }
 
-    override fun getAppBarLiftTargetView(view: View?): View? = binding.rvList
-
     override fun initView(savedInstanceState: Bundle?) {
-        toolbar.title = getString(R.string.auto_draft)
+        pageTitle = getString(R.string.auto_draft)
+        topActions = { PageAction(R.drawable.ot_trash, "清空草稿", ::clearAll) }
         adapter = DraftAdapter(
             onClick = { row -> confirmDraft(row.entity) },
             onLongClick = { row -> deleteDraft(row.entity) }
@@ -56,19 +53,6 @@ class AutoDraftActivity : XxActivity() {
     override fun onResume() {
         super.onResume()
         load()
-    }
-
-    override fun onCreateOptionsMenu(menu: Menu): Boolean {
-        menuInflater.inflate(R.menu.common_action_menu_delete, menu)
-        return true
-    }
-
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        if (item.itemId == R.id.action_delete) {
-            clearAll()
-            return true
-        }
-        return super.onOptionsItemSelected(item)
     }
 
     private fun load() {

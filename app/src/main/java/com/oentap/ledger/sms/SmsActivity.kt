@@ -9,8 +9,6 @@ import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import android.text.style.RelativeSizeSpan
 import android.view.LayoutInflater
-import android.view.Menu
-import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
@@ -23,7 +21,7 @@ import com.oentap.ledger.auto.AutoSettingActivity
 import com.oentap.ledger.auto.data.AutoSettings
 import com.oentap.ledger.auto.parser.ParserModel
 import com.oentap.ledger.budget.SimpleDialogs
-import com.oentap.ledger.core.base.XxActivity
+import com.oentap.ledger.core.base.GlassViewActivity
 import com.oentap.ledger.core.util.AmountUtils
 import com.oentap.ledger.core.util.DateUtils
 import com.oentap.ledger.databinding.SmsActivityBinding
@@ -42,7 +40,7 @@ import kotlinx.coroutines.launch
  * 识别失败弹窗：「立即上传」将失败短信复制到剪贴板，引导通过「帮助与反馈」发送给开发者
  * （不接入原版第三方统计 SDK 上报短信内容）；「去应用商店」打开应用商店详情页（同原版 utils.a.d）。
  */
-class SmsActivity : XxActivity() {
+class SmsActivity : GlassViewActivity() {
 
     private lateinit var binding: SmsActivityBinding
     private lateinit var adapter: SmsAdapter
@@ -53,10 +51,9 @@ class SmsActivity : XxActivity() {
         setContentView(binding.root)
     }
 
-    override fun getAppBarLiftTargetView(view: View?): View? = binding.rvList
-
     override fun initView(savedInstanceState: Bundle?) {
-        toolbar.title = getString(R.string.sms_list_title)
+        pageTitle = getString(R.string.sms_list_title)
+        topActions = { PageAction(R.drawable.ot_trash, "清空短信记录", ::confirmClearAll) }
 
         adapter = SmsAdapter(
             onClick = { record -> onItemClick(record) },
@@ -90,19 +87,6 @@ class SmsActivity : XxActivity() {
     override fun onResume() {
         super.onResume()
         load()
-    }
-
-    override fun onCreateOptionsMenu(menu: Menu): Boolean {
-        menuInflater.inflate(R.menu.common_action_menu_delete, menu)
-        return true
-    }
-
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        if (item.itemId == R.id.action_delete) {
-            confirmClearAll()
-            return true
-        }
-        return super.onOptionsItemSelected(item)
     }
 
     // ---- 列表 ----

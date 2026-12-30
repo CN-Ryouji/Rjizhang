@@ -22,7 +22,7 @@ class LinkSettingActivity : XxSettingActivity() {
     }
 
     override fun initView(savedInstanceState: Bundle?) {
-        toolbar.title = getString(R.string.setting_link)
+        pageTitle = getString(R.string.setting_link)
 
         binding.layoutLink.setCheckedWithoutAnim(settings.linkPriority)
         binding.layoutLink.setOnCheckedChangeListener { _, checked ->

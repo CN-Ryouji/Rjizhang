@@ -45,14 +45,14 @@ class WebDavSettingActivity : XxSettingActivity() {
         binding.btnSave.setOnClickListener { save() }
 
         if (!jgy) {
-            toolbar.title = getString(R.string.backup_web_login_label)
+            pageTitle = getString(R.string.backup_web_login_label)
             binding.tvWebdavTip.visibility = View.VISIBLE
             binding.btnRegisterJgy.visibility = View.GONE
             binding.tvTipJgy.visibility = View.GONE
             binding.tlPassword.setHint(R.string.backup_web_password_hint2)
             return
         }
-        toolbar.title = getString(R.string.backup_login_btn_jgy)
+        pageTitle = getString(R.string.backup_login_btn_jgy)
         binding.tvWebdavTip.visibility = View.GONE
         binding.btnRegisterJgy.visibility = View.VISIBLE
         binding.btnRegisterJgy.setOnClickListener { openUrl(JGY_REGISTER_URL) }

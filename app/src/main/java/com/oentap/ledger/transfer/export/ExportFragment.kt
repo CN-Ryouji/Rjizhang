@@ -1,18 +1,21 @@
 package com.oentap.ledger.transfer.export
 
-import com.oentap.ledger.ui.showLedgerMessage
-import com.oentap.ledger.setting.SettingNav
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.view.LayoutInflater
-import android.view.View
 import android.view.ViewGroup
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
-import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.oentap.ledger.R
 import com.oentap.ledger.core.base.BaseActivity
 import com.oentap.ledger.core.base.XxFragment
@@ -20,39 +23,28 @@ import com.oentap.ledger.core.util.DateUtils
 import com.oentap.ledger.data.AppDatabase
 import com.oentap.ledger.data.entity.AccountBookEntity
 import com.oentap.ledger.databinding.SettingExportFragmentBinding
-import com.oentap.ledger.databinding.SettingExportFragmentSettingBinding
+import com.oentap.ledger.setting.SettingNav
 import com.oentap.ledger.transfer.TransferPrefs
 import com.oentap.ledger.transfer.TransferUi
+import com.oentap.ledger.ui.chooseOne
+import com.oentap.ledger.ui.ledgerContent
+import com.oentap.ledger.ui.showLedgerMessage
+import com.oentap.ledger.ui.showLedgerPicker
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.Calendar
 
-/**
- * 账单导出页（原版 `setting/export/ExportFragment`，布局 setting_export_fragment.xml）。
- *
- * 页面结构与选项逐项对齐原版：
- * - 「导出账本」：默认「全部账本」，点开账本列表（含「全部账本」）
- * - 时间范围：本月 / 本年 / 全部 / 自定义（默认「全部」；自定义时出现起止日期 Chip）
- * - 「导出为Excel」：导出成功后弹「导出成功！」+ 保存路径 + 「分享文件 / 取消」
- * - 「高级设置」：原版底部弹窗（tip + 导出的字段 + 账单图片 + 图片提示）
- */
 class ExportFragment : XxFragment<SettingExportFragmentBinding>() {
+    private var books by mutableStateOf<List<AccountBookEntity>?>(null)
+    private var bookId by mutableLongStateOf(0L)
+    private val bookName: String
+        get() = books?.firstOrNull { it.id == bookId }?.name ?: getString(R.string.chart_all_book)
 
-    private lateinit var prefs: TransferPrefs
-    private lateinit var db: AppDatabase
-
-    private var books: List<AccountBookEntity> = emptyList()
-
-    /** 导出账本，0 = 全部账本（原版默认 `chart_all_book`）。 */
-    private var bookId: Long = 0L
-
-    /** 是否导出全部时间（原版 mAll，默认 true）。 */
-    private var allTime: Boolean = true
-
-    private var startDay: Long = 0L
-    private var endDay: Long = 0L
-    private var exporting: Boolean = false
-
-    private var settingDialog: BottomSheetDialog? = null
+    private var range by mutableStateOf(ExportRange.ALL)
+    private var startDay by mutableLongStateOf(firstDayOfYear())
+    private var endDay by mutableLongStateOf(System.currentTimeMillis())
+    private var exporting by mutableStateOf(false)
+    private var dismissSettings: (() -> Unit)? = null
 
     /** Android 9 及以下导出到公共 Documents 目录前请求写权限；拒绝时回落到应用目录。 */
     private var storagePermissionAsked: Boolean = false
@@ -64,118 +56,74 @@ class ExportFragment : XxFragment<SettingExportFragmentBinding>() {
         SettingExportFragmentBinding.inflate(inflater, container, false)
 
     override fun initView(savedInstanceState: Bundle?) {
-        prefs = TransferPrefs.get(requireContext())
-        db = AppDatabase.get(requireContext())
-        startDay = firstDayOfYear()
-        endDay = System.currentTimeMillis()
-
-        setupBook()
-        setupDateRange()
-        setupSetting()
-        bindDates()
-        binding.btnExport.setOnClickListener { doExport() }
-
-        viewLifecycleOwner.lifecycleScope.launch { loadBooks() }
+        if (savedInstanceState != null) {
+            bookId = savedInstanceState.getLong("bookId")
+            range = ExportRange.entries.firstOrNull { it.name == savedInstanceState.getString("range") }
+                ?: ExportRange.ALL
+            startDay = savedInstanceState.getLong("startDay", startDay)
+            endDay = savedInstanceState.getLong("endDay", endDay)
+            storagePermissionAsked = savedInstanceState.getBoolean("permissionAsked")
+        }
+        binding.exportContent.ledgerContent {
+            ExportContent(
+                bookName = bookName,
+                range = range,
+                startDay = startDay,
+                endDay = endDay,
+                enabled = books != null && !exporting,
+                onBook = ::pickBook,
+                onRange = ::selectRange,
+                onStart = ::pickStartDay,
+                onEnd = ::pickEndDay,
+                onExport = ::doExport,
+                onSettings = ::showSettingDialog
+            )
+        }
+        viewLifecycleOwner.lifecycleScope.launch {
+            val items = AppDatabase.get(requireContext()).accountBookDao().all()
+            if (items.none { it.id == bookId }) bookId = 0L
+            books = items
+        }
     }
 
-    // ---------------- 账本 ----------------
-
-    private suspend fun loadBooks() {
-        books = db.accountBookDao().all()
-        refreshBookText()
-    }
-
-    private fun setupBook() {
-        refreshBookText()
-        binding.tvBook.setOnClickListener { pickBook() }
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putLong("bookId", bookId)
+        outState.putString("range", range.name)
+        outState.putLong("startDay", startDay)
+        outState.putLong("endDay", endDay)
+        outState.putBoolean("permissionAsked", storagePermissionAsked)
+        super.onSaveInstanceState(outState)
     }
 
     private fun pickBook() {
-        val labels = ArrayList<CharSequence>()
-        val ids = ArrayList<Long>()
-        labels.add(getString(R.string.chart_all_book))
-        ids.add(0L)
-        books.forEach {
-            labels.add(it.name)
-            ids.add(it.id)
-        }
-        TransferUi.singleChoice(
-            requireContext(),
-            getString(R.string.setting_export_book),
-            labels.toTypedArray(),
-            ids.indexOf(bookId).coerceAtLeast(0)
-        ) { which ->
-            bookId = ids[which]
-            refreshBookText()
+        val items = books ?: return
+        val labels = listOf(getString(R.string.chart_all_book)) + items.map { it.name }
+        val selected = items.indexOfFirst { it.id == bookId } + 1
+        requireContext().chooseOne(getString(R.string.setting_export_book), labels, selected) { index ->
+            bookId = items.getOrNull(index - 1)?.id ?: 0L
         }
     }
 
-    private fun refreshBookText() {
-        val name = books.firstOrNull { it.id == bookId }?.name
-        binding.tvBook.setText(name ?: getString(R.string.chart_all_book))
+    private fun selectRange(selected: ExportRange) {
+        if (exporting) return
+        range = selected
+        if (selected == ExportRange.MONTH || selected == ExportRange.YEAR) {
+            startDay = if (selected == ExportRange.MONTH) firstDayOfMonth() else firstDayOfYear()
+            endDay = System.currentTimeMillis()
+        }
     }
 
-    // ---------------- 时间范围 ----------------
-
-    private fun setupDateRange() {
-        binding.rgDate.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (!isChecked) return@addOnButtonCheckedListener
-            when (checkedId) {
-                R.id.current_month -> {
-                    allTime = false
-                    startDay = firstDayOfMonth()
-                    endDay = System.currentTimeMillis()
-                    TransferUi.show(binding.layoutDate, false)
-                }
-
-                R.id.current_year -> {
-                    allTime = false
-                    startDay = firstDayOfYear()
-                    endDay = System.currentTimeMillis()
-                    TransferUi.show(binding.layoutDate, false)
-                }
-
-                R.id.custom -> {
-                    allTime = false
-                    TransferUi.show(binding.layoutDate, true)
-                }
-
-                else -> {
-                    allTime = true
-                    TransferUi.show(binding.layoutDate, false)
-                }
-            }
-            bindDates()
+    private fun pickStartDay() {
+        TransferUi.pickDay(requireContext(), getString(R.string.date_picker_date_start), startDay) { picked ->
+            startDay = picked
+            if (endDay < startDay) endDay = TransferUi.dayEnd(startDay) - 1
         }
-        // 原版默认勾选「全部」（rgDate.n(all, true)），会触发上面的监听
-        TransferUi.show(binding.layoutDate, false)
-        binding.rgDate.check(R.id.all)
     }
 
-    private fun bindDates() {
-        binding.tvStartDate.text = TransferUi.dateText(startDay)
-        binding.tvEndDate.text = TransferUi.dateText(endDay)
-        binding.tvStartDate.setOnClickListener {
-            TransferUi.pickDay(
-                requireContext(),
-                getString(R.string.date_picker_date_start),
-                startDay
-            ) { picked ->
-                startDay = picked
-                if (endDay < startDay) endDay = TransferUi.dayEnd(startDay) - 1
-                bindDates()
-            }
-        }
-        binding.tvEndDate.setOnClickListener {
-            TransferUi.pickDay(
-                requireContext(),
-                getString(R.string.date_picker_date_end),
-                endDay
-            ) { picked ->
-                endDay = TransferUi.dayEnd(picked) - 1
-                if (endDay < startDay) startDay = picked
-                bindDates()
-            }
+    private fun pickEndDay() {
+        TransferUi.pickDay(requireContext(), getString(R.string.date_picker_date_end), endDay) { picked ->
+            endDay = TransferUi.dayEnd(picked) - 1
+            if (endDay < startDay) startDay = picked
         }
     }
 
@@ -191,66 +139,45 @@ class ExportFragment : XxFragment<SettingExportFragmentBinding>() {
         return DateUtils.dayStart(cal.timeInMillis)
     }
 
-    // ---------------- 高级设置（原版 SettingDialog） ----------------
-
-    private fun setupSetting() {
-        binding.tvSetting.setOnClickListener { showSettingDialog() }
-    }
-
     private fun showSettingDialog() {
-        val context = context ?: return
-        val dialog = BottomSheetDialog(context)
-        val sheet = SettingExportFragmentSettingBinding.inflate(layoutInflater)
-        dialog.setContentView(sheet.root)
-
-        fun refreshElement() {
-            val all = ExportConfig.load(requireContext()).values().all { it }
-            sheet.tvElement.setText(
-                if (all) ALL_TEXT else PART_TEXT
+        val context = requireContext()
+        val prefs = TransferPrefs.get(context)
+        val imageChoices = resources.getStringArray(R.array.export_image2)
+        context.showLedgerPicker { close ->
+            DisposableEffect(Unit) {
+                dismissSettings = close
+                onDispose { dismissSettings = null }
+            }
+            var allFields by remember { mutableStateOf(ExportConfig.load(context).values().all { it }) }
+            var imageMode by remember { mutableIntStateOf(prefs.exportImageMode.coerceIn(imageChoices.indices)) }
+            ExportSettings(
+                allFields = allFields,
+                imageMode = imageMode,
+                onFields = { showElementDialog { allFields = it } },
+                onFieldsHelp = {
+                    context.showLedgerMessage(getText(R.string.setting_export_element),
+                        getText(R.string.setting_export_element_tip))
+                },
+                onImages = {
+                    context.chooseOne(getString(R.string.setting_export_image), imageChoices.toList(), imageMode) {
+                        prefs.exportImageMode = it
+                        imageMode = it
+                    }
+                },
+                close = close
             )
         }
-
-        fun refreshImage() {
-            val names = resources.getStringArray(R.array.export_image)
-            val mode = prefs.exportImageMode.coerceIn(0, names.size - 1)
-            sheet.tvExportImg.setText(names[mode])
-            if (mode == 0) {
-                sheet.tvExportImgTip.visibility = View.GONE
-            } else {
-                sheet.tvExportImgTip.visibility = View.VISIBLE
-                sheet.tvExportImgTip.error = mode != 1
-                sheet.tvExportImgTip.setText(if (mode == 1) R.string.setting_export_image_tip else R.string.setting_export_image_tip2)
-            }
-        }
-
-        refreshElement()
-        refreshImage()
-
-        sheet.tvElement.setOnClickListener {
-            showElementDialog { refreshElement() }
-        }
-        sheet.tvExportImg.setOnClickListener {
-            val choices = resources.getStringArray(R.array.export_image2)
-            TransferUi.listPick(requireContext(), choices.toList()) { which ->
-                prefs.exportImageMode = which
-                refreshImage()
-            }
-        }
-
-        dialog.setOnDismissListener { settingDialog = null }
-        settingDialog = dialog
-        dialog.show()
     }
 
-    private fun showElementDialog(onChanged: () -> Unit) {
-        val context = context ?: return
+    private fun showElementDialog(onChanged: (Boolean) -> Unit) {
+        val context = requireContext()
         val config = ExportConfig.load(context)
         val labels = resources.getStringArray(R.array.export_config)
         val checked = config.values().copyOf(labels.size)
         SettingNav.multiChoice(context, getString(R.string.setting_export_element_dialog), labels, checked) { which, selected ->
             config.set(which, selected)
             ExportConfig.save(context, config)
-            onChanged()
+            onChanged(config.values().all { it })
         }
     }
 
@@ -269,6 +196,7 @@ class ExportFragment : XxFragment<SettingExportFragmentBinding>() {
             return
         }
         val activity = activity as? BaseActivity
+        val allTime = range == ExportRange.ALL
         if (!allTime && endDay < startDay) {
             TransferUi.toast(context, "结束日期不能早于开始日期")
             return
@@ -278,8 +206,6 @@ class ExportFragment : XxFragment<SettingExportFragmentBinding>() {
             TransferUi.toast(context, "请至少选择一个导出字段")
             return
         }
-        val bookName = books.firstOrNull { it.id == bookId }?.name
-            ?: getString(R.string.chart_all_book)
         val ids = if (bookId <= 0L) emptyList() else listOf(bookId)
         exporting = true
         activity?.showLoadingDialog(R.string.setting_exporting)
@@ -294,16 +220,16 @@ class ExportFragment : XxFragment<SettingExportFragmentBinding>() {
                     all = allTime
                 )
             } catch (e: NoExportableDetailException) {
-                // 原版 verifyValidCount：没有任何有效明细时提示 setting_export_failure_count。
-                activity?.dismissLoadingDialog()
-                exporting = false
                 if (isAdded) TransferUi.toast(context, getString(R.string.setting_export_failure_count))
                 return@launch
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 null
+            } finally {
+                exporting = false
+                activity?.dismissLoadingDialog()
             }
-            exporting = false
-            activity?.dismissLoadingDialog()
             if (!isAdded) return@launch
             if (result == null) {
                 TransferUi.toast(context, getString(R.string.setting_export_failure))
@@ -323,13 +249,7 @@ class ExportFragment : XxFragment<SettingExportFragmentBinding>() {
     }
 
     override fun onDestroyView() {
-        settingDialog?.dismiss()
-        settingDialog = null
+        dismissSettings?.invoke()
         super.onDestroyView()
-    }
-
-    companion object {
-        private const val ALL_TEXT = "全部"
-        private const val PART_TEXT = "部分"
     }
 }

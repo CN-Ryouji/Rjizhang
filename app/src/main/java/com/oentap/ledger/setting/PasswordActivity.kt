@@ -30,7 +30,7 @@ class PasswordActivity : XxSettingActivity() {
 
     override fun initView(savedInstanceState: Bundle?) {
         mode = intent.getIntExtra(EXTRA_MODE, MODE_SET)
-        toolbar.title = if (mode == MODE_VERIFY) "验证密码" else "设置密码"
+        pageTitle = if (mode == MODE_VERIFY) "验证密码" else "设置密码"
 
         binding.tvTip.visibility = View.GONE
         binding.tvInfo.text = if (mode == MODE_VERIFY) {

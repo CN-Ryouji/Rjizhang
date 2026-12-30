@@ -1,10 +1,9 @@
 package com.oentap.ledger.setting
 
 import android.os.Bundle
-import android.view.View
 import com.oentap.ledger.R
 import com.oentap.ledger.core.Settings
-import com.oentap.ledger.core.base.XxActivity
+import com.oentap.ledger.core.base.GlassViewActivity
 import com.oentap.ledger.databinding.SettingFontScaleActivityBinding
 
 /**
@@ -14,7 +13,7 @@ import com.oentap.ledger.databinding.SettingFontScaleActivityBinding
  * 原版在 onBackPressedCompat / onStop 里落库，这里同样两处都保存，拖动时也实时保存，
  * 未返回就退出应用也不会丢。
  */
-class FontScaleActivity : XxActivity() {
+class FontScaleActivity : GlassViewActivity() {
 
     private lateinit var binding: SettingFontScaleActivityBinding
     private val settings by lazy { Settings.get(this) }
@@ -24,10 +23,8 @@ class FontScaleActivity : XxActivity() {
         setContentView(binding.root)
     }
 
-    override fun getAppBarLiftTargetView(view: View?): View? = null
-
     override fun initView(savedInstanceState: Bundle?) {
-        toolbar.title = getString(R.string.setting_font_scale)
+        pageTitle = getString(R.string.setting_font_scale)
 
         binding.slider.valueFrom = 9f
         binding.slider.valueTo = 13f

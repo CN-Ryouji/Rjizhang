@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 与设置首页的 MenuGlyph、Card、SmallTitle 对齐。 -->
+    <color name="settings_blue">#2975F4</color>
+    <color name="settings_iris">#7764DF</color>
+    <color name="settings_teal">#0DA38B</color>
+    <color name="settings_coral">#EB704F</color>
+    <color name="settings_slate">#607493</color>
+    <color name="settings_card">#FFFFFF</color>
+    <color name="settings_heading">#737C96</color>
+
+    <style name="OenTapSettingsGroup">
+        <item name="android:orientation">vertical</item>
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginLeft">12dp</item>
+        <item name="android:layout_marginRight">12dp</item>
+        <item name="android:layout_marginBottom">12dp</item>
+        <item name="android:clipToOutline">true</item>
+        <item name="android:background">@drawable/settings_group</item>
+    </style>
+    <style name="OenTapSettingsTitle" parent="Text.Category">
+        <item name="android:layout_marginLeft">28dp</item>
+        <item name="android:layout_marginRight">28dp</item>
+        <item name="android:layout_marginTop">8dp</item>
+        <item name="android:layout_marginBottom">8dp</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/settings_heading</item>
+    </style>
+</resources>

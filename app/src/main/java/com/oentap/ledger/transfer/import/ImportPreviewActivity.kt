@@ -7,7 +7,7 @@ import android.view.View
 import android.widget.Toast
 import androidx.lifecycle.lifecycleScope
 import com.oentap.ledger.R
-import com.oentap.ledger.core.base.XxActivity
+import com.oentap.ledger.core.base.GlassViewActivity
 import com.oentap.ledger.data.AppDatabase
 import com.oentap.ledger.databinding.RecycleListActivityBinding
 import com.oentap.ledger.widget.CommonLinearLayoutManager
@@ -25,7 +25,7 @@ import kotlinx.coroutines.withContext
  * - 导入完成的弹窗：无失败 -> 「导入完成 / 成功导入%d笔…」+「好的」；
  *   有失败 -> 「成功%d笔，失败%d笔…」+「查看失败数据 / 离开」。
  */
-class ImportPreviewActivity : XxActivity() {
+class ImportPreviewActivity : GlassViewActivity() {
 
     private lateinit var binding: RecycleListActivityBinding
     private lateinit var adapter: ImportPreviewAdapter
@@ -38,8 +38,6 @@ class ImportPreviewActivity : XxActivity() {
         setContentView(binding.root)
     }
 
-    override fun getAppBarLiftTargetView(view: View?): View? = binding.rvList
-
     override fun initView(savedInstanceState: Bundle?) {
         val data = ImportSession.get()
         if (data == null) {
@@ -49,7 +47,7 @@ class ImportPreviewActivity : XxActivity() {
         }
         pending = data
 
-        toolbar.title = getString(R.string.import_detail_title, data.result.rows.size)
+        pageTitle = getString(R.string.import_detail_title, data.result.rows.size)
         binding.emptyView.setText(R.string.import_detail_empty)
         adapter = ImportPreviewAdapter({ position -> showTypeDialog(position) }) { updateButtons() }
         binding.rvList.layoutManager = CommonLinearLayoutManager(this)

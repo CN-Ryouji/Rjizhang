@@ -1,173 +1,92 @@
 package com.oentap.ledger.widget
 
 import android.content.Context
-import android.text.TextUtils
 import android.util.AttributeSet
-import android.view.Gravity
-import android.view.View
-import android.view.ViewGroup
-import android.widget.CompoundButton
-import android.widget.ImageView
-import android.widget.LinearLayout
-import android.widget.TextView
-import androidx.appcompat.widget.SwitchCompat
-import com.google.android.material.materialswitch.MaterialSwitch
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.AbstractComposeView
 import com.oentap.ledger.R
-import com.oentap.ledger.core.widget.WidgetUtils
+import com.oentap.ledger.ui.LedgerTheme
+import com.oentap.ledger.ui.MenuGlyph
+import com.oentap.ledger.ui.showLedgerMessage
+import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.Switch
+import top.yukonga.miuix.kmp.preference.SwitchPreference
 
-/**
- * 设置页开关条目：图标 + 标题（可带副标题 / 提示）+ 右侧开关（原版 com.cxincx.xxjz.widget.CommonSettingSwitch）。
- *
- * 属性：app:cs_icon / cs_title / cs_sub_title / cs_tip_text / cs_tip_title /
- *      app:cs_click_layout（点击整行切换，默认 true）/ cs_switch_clickable（默认 true）
- */
-open class CommonSettingSwitch @JvmOverloads constructor(
+/** XML 设置行沿用原有的绑定与保存逻辑，开关与设置首页使用同一套控件。 */
+class CommonSettingSwitch @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
     defStyleAttr: Int = 0
-) : LinearLayout(context, attrs, defStyleAttr) {
-
-    private val titleView: TextView
-    private var subTitleView: TextView? = null
-    private val switchButton: MaterialSwitch
-    private var tipView: CommonTipView? = null
+) : AbstractComposeView(context, attrs, defStyleAttr) {
+    private var title by mutableStateOf("")
+    private var summary by mutableStateOf<String?>(null)
+    private val icon: Int
+    private val tint: Color
+    private val toggleRow: Boolean
+    private val toggleSwitch: Boolean
+    private var active by mutableStateOf(isEnabled)
+    private var checkedState by mutableStateOf(false)
+    private var listener: ((CommonSettingSwitch, Boolean) -> Unit)? = null
+    var onTipClick: (() -> Unit)? = null
+    val isChecked: Boolean get() = checkedState
 
     init {
-        val paddingH = WidgetUtils.dp(context, 16f)
-        gravity = Gravity.CENTER_VERTICAL
-        orientation = HORIZONTAL
-        minimumHeight = resources.getDimensionPixelSize(R.dimen.setting_item_height)
-        setBackgroundResource(WidgetUtils.selectableItemBackground(context))
+        val a = context.obtainStyledAttributes(attrs, R.styleable.CommonSettingSwitch)
+        title = a.getString(R.styleable.CommonSettingSwitch_cs_title).orEmpty()
+        summary = a.getString(R.styleable.CommonSettingSwitch_cs_sub_title)
+        icon = a.getResourceId(R.styleable.CommonSettingSwitch_cs_icon, 0)
+        tint = Color(a.getColor(R.styleable.CommonSettingSwitch_icon_tint, context.getColor(R.color.settings_blue)))
+        toggleRow = a.getBoolean(R.styleable.CommonSettingSwitch_cs_click_layout, true)
+        toggleSwitch = a.getBoolean(R.styleable.CommonSettingSwitch_cs_switch_clickable, true)
+        val tip = a.getString(R.styleable.CommonSettingSwitch_cs_tip_text)
+        val tipTitle = a.getString(R.styleable.CommonSettingSwitch_cs_tip_title) ?: title
+        a.recycle()
+        if (!tip.isNullOrBlank()) onTipClick = { context.showLedgerMessage(tipTitle, tip) }
+    }
 
-        titleView = TextView(context, null, 0, R.style.Text_SettingItemTitle)
-        switchButton = MaterialSwitch(context)
-
-        var csTipText: String? = null
-        var csTipTitle: String? = null
-
-        if (attrs != null) {
-            val a = context.obtainStyledAttributes(
-                attrs,
-                intArrayOf(
-                    R.attr.cs_icon,
-                    R.attr.cs_title,
-                    R.attr.cs_sub_title,
-                    R.attr.cs_tip_text,
-                    R.attr.cs_tip_title,
-                    R.attr.cs_click_layout,
-                    R.attr.cs_switch_clickable
-                )
-            )
-            val iconRes = a.getResourceId(0, 0)
-            if (iconRes != 0) {
-                val iconView = ImageView(context)
-                iconView.setImageResource(iconRes)
-                val iconSize = WidgetUtils.dp(context, 24f)
-                addView(iconView, LinearLayout.LayoutParams(iconSize, iconSize))
-                WidgetUtils.setRightMargin(iconView, WidgetUtils.dp(context, 16f))
-            }
-            a.getString(1)?.let { titleView.text = it }
-            val subTitle = a.getString(2)
-            if (subTitle != null) {
-                val tv = TextView(context, null, 0, R.style.Text_SettingItemSubTitle)
-                tv.text = subTitle
-                tv.setPadding(0, WidgetUtils.dp(context, 4f), 0, 0)
-                subTitleView = tv
+    @Composable
+    override fun Content() {
+        LedgerTheme {
+            val glyph: (@Composable () -> Unit)? = if (icon == 0) null else ({ MenuGlyph(icon, tint) })
+            if (!toggleRow && toggleSwitch) {
+                // 提醒可以点整行修改时间，也可以单独拨动开关。
+                BasicComponent(title = title, summary = summary, startAction = glyph, enabled = active,
+                    onClick = { performClick() }, endActions = {
+                        Switch(checked = checkedState, enabled = active, onCheckedChange = ::setChecked)
+                    })
             } else {
-                csTipText = a.getString(3)
-                csTipTitle = a.getString(4)
+                SwitchPreference(title = title, summary = summary, startAction = glyph, enabled = active,
+                    checked = checkedState, endActions = { onTipClick?.let { SettingHelp(title, it) } },
+                    onCheckedChange = { value ->
+                        // 云端备份及快速同步由页面确认后更新状态。
+                        if (toggleRow) setChecked(value) else performClick()
+                    })
             }
-            if (a.getBoolean(5, true)) {
-                setOnClickListener { switchButton.isChecked = !switchButton.isChecked }
-            }
-            if (!a.getBoolean(6, true)) {
-                switchButton.isClickable = false
-            }
-            a.recycle()
-        }
-
-        val subTitle = subTitleView
-        if (subTitle == null) {
-            val paddingV = WidgetUtils.dp(context, 4f)
-            setPadding(paddingH, paddingV, paddingH, paddingV)
-            if (TextUtils.isEmpty(csTipText)) {
-                addView(titleView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            } else {
-                addView(titleView)
-                val tip = CommonTipView(context)
-                tipView = tip
-                tip.setTips(csTipTitle ?: titleView.text.toString(), csTipText)
-                addView(tip)
-                addView(View(context), LinearLayout.LayoutParams(0, 0, 1f))
-            }
-        } else {
-            val column = LinearLayout(context)
-            column.orientation = VERTICAL
-            column.addView(titleView)
-            column.addView(subTitle)
-            val paddingV = WidgetUtils.dp(context, 12f)
-            column.setPadding(0, paddingV, 0, paddingV)
-            setPadding(paddingH, 0, paddingH, 0)
-            addView(column, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        }
-        addView(switchButton)
-        WidgetUtils.setLeftMargin(switchButton, WidgetUtils.dp(context, 24f))
-
-        // 点开关本身也要和点整行等价。
-        // MaterialSwitch 在部分状态下仍会消费触摸，导致设置在 cs_click_layout=false 的页面里
-        // （自动记账/短信识别等由 Activity 接管点击）点开关毫无反应，这里统一转发。
-        // MaterialSwitch 的点击事件在 cs_switch_clickable=false 的页面里不会回调
-        // （点击监听加在开关上实测无效），这里用触摸事件兜底：抬手即转发到整行。
-        switchButton.setOnTouchListener { _, event ->
-            if (event.actionMasked == android.view.MotionEvent.ACTION_UP) {
-                performClick()
-            }
-            true
         }
     }
 
-    fun getSubTitle(): String = subTitleView?.text?.toString() ?: ""
-
-    fun getSwitch(): SwitchCompat = switchButton
-
-    fun getTipView(): CommonTipView? = tipView
-
-    fun getTitle(): String = titleView.text.toString()
-
-    fun getTitleView(): TextView = titleView
-
-    fun setChecked(checked: Boolean) {
-        switchButton.isChecked = checked
+    fun setChecked(value: Boolean) {
+        if (checkedState == value) return
+        checkedState = value
+        listener?.invoke(this, value)
     }
 
-    /** 设置开关状态但不播放动画。 */
-    fun setCheckedWithoutAnim(checked: Boolean) {
-        switchButton.isChecked = checked
-        switchButton.jumpDrawablesToCurrentState()
+    fun setCheckedWithoutAnim(value: Boolean) = setChecked(value)
+
+    fun setOnCheckedChangeListener(onChanged: (CommonSettingSwitch, Boolean) -> Unit) {
+        listener = onChanged
     }
 
     override fun setEnabled(enabled: Boolean) {
         super.setEnabled(enabled)
-        switchButton.isEnabled = enabled
+        active = enabled
     }
 
-    fun setOnCheckedChangeListener(listener: CompoundButton.OnCheckedChangeListener?) {
-        switchButton.setOnCheckedChangeListener(listener)
-    }
-
-    fun setTitle(title: String?) {
-        titleView.text = title
-    }
-
-    fun setTitle(resId: Int) {
-        titleView.setText(resId)
-    }
-
-    fun setSubTitle(subTitle: String?) {
-        subTitleView?.text = subTitle
-    }
-
-    fun setSubTitle(resId: Int) {
-        subTitleView?.setText(resId)
-    }
+    fun setTitle(resId: Int) { title = context.getString(resId) }
+    fun setSubTitle(text: String?) { summary = text?.takeIf { it.isNotBlank() } }
+    fun setSubTitle(resId: Int) = setSubTitle(context.getString(resId))
 }

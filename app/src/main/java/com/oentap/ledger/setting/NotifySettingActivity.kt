@@ -24,7 +24,7 @@ import java.util.Calendar
  * 原版 initView：
  * - 「自动记账常驻通知设置」入口；
  * - 每日记账提醒 / 信用账户还款提醒 / 借贷收还款提醒 三个开关，
- *   副标题都是「提醒时间 %s」，点整行弹出 setting_notify_create_time 的小时列表（带「取消」）；
+ *   副标题都是「提醒时间 %s」，点整行打开整点选择面板；
  * - 修改提醒时间后重新排期（原版 CreateWorker.putRequest()）。
  *
  * 提醒排期为 WorkManager 一次性任务：到点判断当天是否有明细，没有才发通知并排下一天。
@@ -43,7 +43,7 @@ class NotifySettingActivity : XxSettingActivity() {
     }
 
     override fun initView(savedInstanceState: Bundle?) {
-        toolbar.title = getString(R.string.setting_notify_activity)
+        pageTitle = getString(R.string.setting_notify_activity)
 
         binding.layoutNotify.setOnClickListener {
             startActivity(
@@ -53,11 +53,6 @@ class NotifySettingActivity : XxSettingActivity() {
 
         // 进入页面时按当前配置补齐排期（重装/系统清理掉任务后仍能恢复）
         NotifyReminder.sync(this)
-
-        // 开关自身的触摸转发会再触发整行点击（弹出时间选择），这里断开，保持「点开关=启用、点行=改时间」
-        binding.layoutNotifyCreate.getSwitch().setOnTouchListener(null)
-        binding.switchNotifyCredit.getSwitch().setOnTouchListener(null)
-        binding.switchNotifyBorrow.getSwitch().setOnTouchListener(null)
 
         // 每日记账提醒（原版 main/budget/g case 1：拨开即用已存时间生效并排期）
         binding.layoutNotifyCreate.setCheckedWithoutAnim(settings.notifyCreate)
@@ -82,11 +77,13 @@ class NotifySettingActivity : XxSettingActivity() {
             requestNotificationPermission()
         }
         updateSubTitle(binding.layoutNotifyCreate, settings.notifyCreateTime)
-        binding.layoutNotifyCreate.setOnClickListener { pickHour { hour ->
-            settings.notifyCreateTime = hour
-            updateSubTitle(binding.layoutNotifyCreate, hour)
-            NotifyReminder.sync(this)
-        } }
+        binding.layoutNotifyCreate.setOnClickListener {
+            pickHour(settings.notifyCreateTime) { hour ->
+                settings.notifyCreateTime = hour
+                updateSubTitle(binding.layoutNotifyCreate, hour)
+                NotifyReminder.sync(this)
+            }
+        }
 
         // 信用账户还款提醒
         binding.switchNotifyCredit.setCheckedWithoutAnim(settings.notifyCredit)
@@ -95,11 +92,13 @@ class NotifySettingActivity : XxSettingActivity() {
             DueNotify.syncCredit(this)
         }
         updateSubTitle(binding.switchNotifyCredit, settings.notifyCreditTime)
-        binding.switchNotifyCredit.setOnClickListener { pickHour { hour ->
-            settings.notifyCreditTime = hour
-            updateSubTitle(binding.switchNotifyCredit, hour)
-            DueNotify.syncCredit(this)
-        } }
+        binding.switchNotifyCredit.setOnClickListener {
+            pickHour(settings.notifyCreditTime) { hour ->
+                settings.notifyCreditTime = hour
+                updateSubTitle(binding.switchNotifyCredit, hour)
+                DueNotify.syncCredit(this)
+            }
+        }
 
         // 借贷收还款提醒
         binding.switchNotifyBorrow.setCheckedWithoutAnim(settings.notifyBorrow)
@@ -108,29 +107,28 @@ class NotifySettingActivity : XxSettingActivity() {
             DueNotify.syncBorrow(this)
         }
         updateSubTitle(binding.switchNotifyBorrow, settings.notifyBorrowTime)
-        binding.switchNotifyBorrow.setOnClickListener { pickHour { hour ->
-            settings.notifyBorrowTime = hour
-            updateSubTitle(binding.switchNotifyBorrow, hour)
-            DueNotify.syncBorrow(this)
-        } }
+        binding.switchNotifyBorrow.setOnClickListener {
+            pickHour(settings.notifyBorrowTime) { hour ->
+                settings.notifyBorrowTime = hour
+                updateSubTitle(binding.switchNotifyBorrow, hour)
+                DueNotify.syncBorrow(this)
+            }
+        }
     }
 
     private fun updateSubTitle(view: com.oentap.ledger.widget.CommonSettingSwitch, hour: Int) {
         view.setSubTitle(getString(R.string.setting_notify_create_sub_title, SettingOptions.hourLabel(hour)))
     }
 
-    /** 原版 d.m(setting_notify_create_time_title, setting_notify_create_time, true)。 */
-    private fun pickHour(onCancel: (() -> Unit)? = null, onPick: (Int) -> Unit) {
-        val items = resources.getStringArray(R.array.setting_notify_create_time)
-        SettingNav.listRes(
+    private fun pickHour(currentHour: Int, onPick: (Int) -> Unit) {
+        val hours = resources.getStringArray(R.array.setting_notify_create_time).toList()
+        SettingNav.numberGrid(
             this,
-            R.string.setting_notify_create_time_title,
-            items,
-            cancelable = true,
-            onCancel = onCancel
-        ) { which ->
-            onPick(which)
-        }
+            getString(R.string.setting_notify_create_time_title),
+            hours,
+            currentHour.coerceIn(hours.indices),
+            onPick
+        )
     }
 
     /** 程序化勾选/取消「每日记账提醒」，不重复触发监听。 */

@@ -3,7 +3,6 @@ package com.oentap.ledger.manage
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.MotionEvent
-import android.view.View
 import android.view.ViewGroup
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.ItemTouchHelper
@@ -11,7 +10,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.gson.Gson
 import com.oentap.ledger.R
-import com.oentap.ledger.core.base.XxActivity
+import com.oentap.ledger.core.base.GlassViewActivity
 import com.oentap.ledger.data.AppDatabase
 import com.oentap.ledger.data.entity.ConfigEntity
 import com.oentap.ledger.databinding.AccountListGroupBinding
@@ -43,7 +42,7 @@ internal class DetailActionConfigModel {
  * 记账选项配置（原版 setting.DetailActionSettingActivity，布局 detail_action_setting_activity.xml）：
  * 两排共 16 个明细操作按钮：点击整行切换是否显示，按住行尾图标上下拖动排序，配置落在 ConfigEntity.detailAction。
  */
-class DetailActionConfigActivity : XxActivity() {
+class DetailActionConfigActivity : GlassViewActivity() {
 
     private lateinit var binding: DetailActionSettingActivityBinding
     private lateinit var adapter: ConfigAdapter
@@ -59,7 +58,7 @@ class DetailActionConfigActivity : XxActivity() {
     }
 
     override fun initView(savedInstanceState: Bundle?) {
-        toolbar.title = getString(R.string.detail_action_title)
+        pageTitle = getString(R.string.detail_action_title)
         adapter = ConfigAdapter()
         binding.rvList.layoutManager = LinearLayoutManager(this)
         // 原版 o1.a.f(context, 2dp)：条目上下各留 2dp（统一补齐）
@@ -113,8 +112,6 @@ class DetailActionConfigActivity : XxActivity() {
         touchHelper.attachToRecyclerView(binding.rvList)
         dragTouchHelper = touchHelper
     }
-
-    override fun getAppBarLiftTargetView(view: View?): View = binding.rvList
 
     private suspend fun load() {
         val stored = AppDatabase.get(this).configDao().get()?.detailAction

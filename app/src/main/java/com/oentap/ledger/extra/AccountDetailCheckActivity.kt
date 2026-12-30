@@ -16,7 +16,7 @@ import com.oentap.ledger.R
 import com.oentap.ledger.account.AccountRepository
 import com.oentap.ledger.account.AccountTypes
 import com.oentap.ledger.core.Settings
-import com.oentap.ledger.core.base.XxActivity
+import com.oentap.ledger.core.base.GlassViewActivity
 import com.oentap.ledger.core.util.AmountUtils
 import com.oentap.ledger.data.AppDatabase
 import com.oentap.ledger.data.entity.AccountEntity
@@ -35,7 +35,7 @@ import kotlinx.coroutines.launch
  * - 菜单里可「全部标记为已核对 / 未核对」，以及按实际余额校正：账面与实际不一致时
  *   写一条 detailType=4、from=7 的「余额变更」明细（复用 AccountRepository.addBalanceChangeDetail）。
  */
-class AccountDetailCheckActivity : XxActivity() {
+class AccountDetailCheckActivity : GlassViewActivity() {
 
     private lateinit var binding: AccountReconciliationActivityBinding
     private lateinit var adapter: ExtraReconcileAdapter
@@ -87,7 +87,7 @@ class AccountDetailCheckActivity : XxActivity() {
             return
         }
         account = found
-        toolbar.title = found.name
+        pageTitle = found.name
         reload()
     }
 
@@ -154,7 +154,7 @@ class AccountDetailCheckActivity : XxActivity() {
             getString(R.string.account_create_amount) + " " +
                 AmountUtils.display(balance, compact)
         }
-        supportActionBar?.subtitle = text
+        setActionBarSubtitle(text)
     }
 
     // ---------------- 交互 ----------------

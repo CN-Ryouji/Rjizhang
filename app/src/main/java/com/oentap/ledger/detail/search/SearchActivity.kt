@@ -211,7 +211,11 @@ open class SearchActivity : BaseActivity() {
             },
             // 原版 SearchActivity 的统计卡没有点击监听（只有排序行可点），这里保持一致。
             onStatsClick = { _ -> Unit },
-            onSortClick = { anchor -> showSortPopup(anchor) },
+            currentSort = { sortType },
+            onSortPicked = { index ->
+                sortType = index
+                searchNow(lastKeyword)
+            },
             onGroupClick = { group -> createNewOnDay(group) }
         )
         adapter.listTitle = ""
@@ -244,19 +248,6 @@ open class SearchActivity : BaseActivity() {
     /** 条目点击：进入编辑页（原版 DetailCreateStarter）。 */
     protected open fun openDetail(detail: DetailEntity) {
         com.oentap.ledger.detail.DetailOpen.open(this, detail)
-    }
-
-    /** 原版 widget.dialog.d.q：锚定 tvSort 的 PopupMenu（无标题、无选中标记）。 */
-    private fun showSortPopup(anchor: View) {
-        val labels = resources.getStringArray(R.array.detail_list_sort)
-        val popup = androidx.appcompat.widget.PopupMenu(this, anchor, android.view.Gravity.RIGHT)
-        labels.forEachIndexed { index, label -> popup.menu.add(0, 1000 + index, index, label) }
-        popup.setOnMenuItemClickListener { item ->
-            sortType = item.order
-            searchNow(lastKeyword)
-            true
-        }
-        popup.show()
     }
 
     /** 原版 j0.java:80-94：点日分组标题按该日新建一笔。 */

@@ -352,7 +352,11 @@ open class DetailListActivity : BaseActivity() {
             // 原版 detail/e0.java:34-37 + DetailListActivity.java:56-58：
             // 左卡(收入)→chart_type_income，中卡(支出)→chart_type_speeding_item，右卡(结余)→chart_type_balance_day
             onStatsClick = { index -> openStatsChart(index) },
-            onSortClick = { anchor -> showSortPopup(anchor) },
+            currentSort = { sortType },
+            onSortPicked = { index ->
+                sortType = index
+                reload()
+            },
             onGroupClick = { group -> createNewOnDay(group) }
         )
         binding.rvList.layoutManager = LinearLayoutManager(this)
@@ -614,19 +618,6 @@ open class DetailListActivity : BaseActivity() {
             return
         }
         DetailOpen.open(this, detail)
-    }
-
-    /** 原版 h0.java case 2 + widget.dialog.d.q：锚定 tvSort 的 PopupMenu，无标题、无选中标记。 */
-    private fun showSortPopup(anchor: View) {
-        val labels = resources.getStringArray(R.array.detail_list_sort)
-        val popup = androidx.appcompat.widget.PopupMenu(this, anchor, android.view.Gravity.RIGHT)
-        labels.forEachIndexed { index, label -> popup.menu.add(0, 1000 + index, index, label) }
-        popup.setOnMenuItemClickListener { item ->
-            sortType = item.order
-            reload()
-            true
-        }
-        popup.show()
     }
 
     /** 原版 j0.java:80-94：点日分组标题 → 按该组第一笔的日期新建一笔（保留当前时分）。 */

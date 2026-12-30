@@ -7,13 +7,11 @@ import android.content.Intent
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import android.os.Bundle
-import android.view.Menu
-import android.view.MenuItem
 import android.view.View
 import com.andrognito.patternlockview.PatternLockView
 import com.andrognito.patternlockview.listener.PatternLockViewListener
 import com.oentap.ledger.R
-import com.oentap.ledger.core.base.XxActivity
+import com.oentap.ledger.core.base.GlassViewActivity
 import com.oentap.ledger.databinding.SettingLockActivityBinding
 
 /**
@@ -26,7 +24,7 @@ import com.oentap.ledger.databinding.SettingLockActivityBinding
  *   成功后弹「设置成功」说明并结束；info 菜单显示应用锁帮助。
  * - 绘制不足 4 个点提示 lock_tip；校验失败提示错误文案；校验态按返回键直接退出应用。
  */
-class GestureLockActivity : XxActivity() {
+class GestureLockActivity : GlassViewActivity() {
 
     private lateinit var binding: SettingLockActivityBinding
     private var mode = MODE_CREATE
@@ -39,7 +37,10 @@ class GestureLockActivity : XxActivity() {
 
     override fun initView(savedInstanceState: Bundle?) {
         mode = intent.getIntExtra(EXTRA_MODE, MODE_CREATE)
-        toolbar.title = getString(R.string.lock_title)
+        pageTitle = getString(R.string.lock_title)
+        if (mode != MODE_VERIFY) {
+            helpAction = { SettingNav.message(this, getString(R.string.tip), getString(R.string.lock_help)) }
+        }
 
         binding.tvSubTitle.visibility = View.INVISIBLE
         // 指纹验证：有指纹且开启后显示指纹按钮，校验走平台 BiometricPrompt
@@ -153,24 +154,6 @@ class GestureLockActivity : XxActivity() {
         binding.tvSubTitle.visibility = View.VISIBLE
         binding.tvSubTitle.setText(message)
         binding.lockView.setViewMode(2)
-    }
-
-    // ---------------- 菜单 ----------------
-
-    override fun onCreateOptionsMenu(menu: Menu): Boolean {
-        menuInflater.inflate(R.menu.common_action_menu_info_circle, menu)
-        // 原版：只有设置态才显示 info
-        menu.findItem(R.id.action_info)?.isVisible = mode != MODE_VERIFY
-        return true
-    }
-
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        if (item.itemId == R.id.action_info) {
-            // 原版 dialog.d.u(ctx, lock_help)：标题「温馨提示」+ lock_help 说明弹窗
-            SettingNav.message(this, getString(R.string.tip), getString(R.string.lock_help))
-            return true
-        }
-        return super.onOptionsItemSelected(item)
     }
 
     override fun onBackPressedCompat(): Boolean {

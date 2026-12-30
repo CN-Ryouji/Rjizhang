@@ -1,8 +1,6 @@
 package com.oentap.ledger.sms
 
 import android.os.Bundle
-import android.view.Menu
-import android.view.MenuItem
 import android.widget.Toast
 import androidx.lifecycle.lifecycleScope
 import com.oentap.ledger.R
@@ -29,7 +27,8 @@ class SmsFilterActivity : XxSettingActivity() {
     }
 
     override fun initView(savedInstanceState: Bundle?) {
-        toolbar.title = getString(R.string.sms_filter)
+        pageTitle = getString(R.string.sms_filter)
+        topActions = { PageAction(R.drawable.ot_check, getString(R.string.action_save), ::save) }
         // 原版只有关键字过滤，这里补一句号码规则说明（界面其余保持原样）
         binding.tvInfo.append("\n号码（5 位以上纯数字）将按发送方号码过滤。")
         lifecycleScope.launch {
@@ -37,19 +36,6 @@ class SmsFilterActivity : XxSettingActivity() {
             binding.edt.setSelection(binding.edt.length())
         }
         binding.btnSave.setOnClickListener { save() }
-    }
-
-    override fun onCreateOptionsMenu(menu: Menu): Boolean {
-        menuInflater.inflate(R.menu.common_action_menu_save, menu)
-        return true
-    }
-
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        if (item.itemId == R.id.action_save) {
-            save()
-            return true
-        }
-        return super.onOptionsItemSelected(item)
     }
 
     /** 原版 save()：逐行 trim、去空行后拼回，再写配置。 */

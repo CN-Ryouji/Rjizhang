@@ -7,9 +7,11 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.TextView
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import androidx.room.withTransaction
 import com.oentap.ledger.R
 import com.oentap.ledger.core.Settings
 import com.oentap.ledger.core.base.XxSettingActivity
@@ -21,9 +23,9 @@ import com.oentap.ledger.databinding.SettingHomeDataActivityBinding
 import com.oentap.ledger.extra.BookCoverActivity
 import com.oentap.ledger.extra.ExtraBookCover
 import com.oentap.ledger.main.home.BookDataConfig
+import com.oentap.ledger.widget.CommonSettingTextView
 import kotlinx.coroutines.launch
-import java.math.BigDecimal
-import java.math.RoundingMode
+import kotlin.reflect.KMutableProperty0
 
 /**
  * 自定义首页（原版 com.cxincx.xxjz.setting.HomeDataSettingActivity，布局 setting_home_data_activity.xml）。
@@ -41,12 +43,7 @@ class HomeSettingActivity : XxSettingActivity() {
     private lateinit var adapter: OrderAdapter
     private val settings by lazy { Settings.get(this) }
     private val database by lazy { AppDatabase.get(this) }
-
-    /** 当前账本 dataConfig（h1/h2/h3 按账本独立，原版 ConfigEntity.DataConfig）。 */
-    private var dataConfig: BookDataConfig = BookDataConfig()
-
-    /** dataConfig 是否已从数据库读出；未读出前禁止改栏位，避免用默认值覆盖已保存配置。 */
-    private var dataConfigReady = false
+    private val bookId by lazy { settings.currentBookId }
 
     override fun initContentView() {
         binding = SettingHomeDataActivityBinding.inflate(layoutInflater)
@@ -54,21 +51,13 @@ class HomeSettingActivity : XxSettingActivity() {
     }
 
     override fun initView(savedInstanceState: Bundle?) {
-        toolbar.title = getString(R.string.setting_home_data)
+        pageTitle = getString(R.string.setting_home_data)
 
         setupPreview()
-        setupCover()
-        setupColumns()
         setupList()
 
-        val countNames = arrayOf("4条", "5条", "6条")
-        binding.tvDetailCount.setText(countNames[(settings.homeDetailCount - 4).coerceIn(0, 2)])
-        // 原版 k0 case 1 -> dialog.d.q：PopupMenu 贴在「4条」上，不是对话框
-        binding.tvDetailCount.setOnClickListener { view ->
-            SettingNav.popup(view, countNames, 5) { which ->
-                settings.homeDetailCount = which + 4
-                binding.tvDetailCount.setText(countNames[which])
-            }
+        binding.tvDetailCount.bindChoice(listOf("4条", "5条", "6条"), settings.homeDetailCount - 4) { which ->
+            settings.homeDetailCount = which + 4
         }
 
         binding.switchQuickEntry.setCheckedWithoutAnim(settings.homeShowQuickEntry)
@@ -104,20 +93,10 @@ class HomeSettingActivity : XxSettingActivity() {
             }
         }
 
-        val refreshNames = resources.getStringArray(R.array.setting_refresh)
-        binding.tvRefresh.setText(refreshNames[settings.homeRefresh.coerceIn(0, refreshNames.size - 1)])
-        // 原版 k0 case 0 -> dialog.d.l：无标题、无「取消」的条目列表
-        binding.tvRefresh.setOnClickListener {
-            SettingNav.list(this, null, refreshNames) { which ->
-                settings.homeRefresh = which
-                binding.tvRefresh.setText(refreshNames[which])
-            }
+        val refreshNames = resources.getStringArray(R.array.setting_refresh).toList()
+        binding.tvRefresh.bindChoice(refreshNames, settings.homeRefresh) { which ->
+            settings.homeRefresh = which
         }
-    }
-
-    override fun onStart() {
-        super.onStart()
-        if (::binding.isInitialized) lifecycleScope.launch { loadBookCover() }
     }
 
     override fun onBackPressedCompat(): Boolean {
@@ -127,41 +106,32 @@ class HomeSettingActivity : XxSettingActivity() {
 
     // ---------------- 封面 ----------------
 
-    private suspend fun loadBookCover() {
-        // 原版 HomeDataSettingActivity：封面图唯一来源是账本 a3.icon（不再读全局 homeCover）
-        val book = database.accountBookDao().find(settings.currentBookId)
-        val key = book?.icon?.takeIf { it.isNotEmpty() }
+    private fun showCover(key: String?) {
         ExtraBookCover.load(this, key, binding.imgCover)
         ExtraBookCover.load(this, key, binding.imgTop)
-        val dark = if (book != null) book.useCount == 1L else settings.coverTextDark
-        applyCoverTextColor(dark)
+        binding.layoutCover.setOnClickListener {
+            BookCoverActivity.start(this, REQ_COVER, key)
+        }
     }
 
-    private fun setupCover() {
-        binding.layoutCover.setOnClickListener {
+    private fun setupCoverText(initialDark: Boolean) {
+        applyCoverTextColor(initialDark)
+        val names = resources.getStringArray(R.array.book_cover_text).toList()
+        binding.layoutCoverText.bindChoice(names, if (initialDark) 1 else 0) { which ->
+            val dark = which == 1
+            applyCoverTextColor(dark)
             lifecycleScope.launch {
-                val cover = database.accountBookDao().find(settings.currentBookId)?.icon
-                BookCoverActivity.start(this@HomeSettingActivity, REQ_COVER, cover)
-            }
-        }
-        // 原版：点行切换封面文字深浅，写账本 useCount 0/1
-        binding.layoutCoverText.setOnClickListener {
-            lifecycleScope.launch {
-                val book = database.accountBookDao().find(settings.currentBookId)
-                val dark = if (book != null) book.useCount != 1L else !settings.coverTextDark
-                if (book != null) {
-                    book.useCount = if (dark) 1L else 0L
-                    database.accountBookDao().update(book)
+                database.withTransaction {
+                    val dao = database.accountBookDao()
+                    val book = dao.find(bookId) ?: return@withTransaction
+                    dao.update(book.copy(useCount = which.toLong()))
                 }
                 settings.coverTextDark = dark
-                applyCoverTextColor(dark)
             }
         }
     }
 
     private fun applyCoverTextColor(dark: Boolean) {
-        val names = resources.getStringArray(R.array.book_cover_text)
-        binding.layoutCoverText.setText(names[if (dark) 1 else 0])
         val contentColor = getColor(
             if (dark) R.color.main_app_bar_text_content2 else R.color.main_app_bar_text_content
         )
@@ -182,14 +152,12 @@ class HomeSettingActivity : XxSettingActivity() {
         if (requestCode != REQ_COVER || resultCode != Activity.RESULT_OK || data == null) return
         val key = data.getStringExtra(BookCoverActivity.EXTRA_RESULT) ?: return
         lifecycleScope.launch {
-            val book = database.accountBookDao().find(settings.currentBookId)
-            if (book != null) {
-                book.icon = key
-                database.accountBookDao().update(book)
+            database.withTransaction {
+                val dao = database.accountBookDao()
+                val book = dao.find(bookId) ?: return@withTransaction
+                dao.update(book.copy(icon = key))
             }
-            // 原版 setting/HomeDataSettingActivity.java:169-183 只写账本 icon；
-            // settings.homeCover 仅作老数据迁移兼容，不再写入（P1-5）
-            loadBookCover()
+            showCover(key)
         }
     }
 
@@ -201,11 +169,15 @@ class HomeSettingActivity : XxSettingActivity() {
             intent.getDoubleExtra("init2", 0.0),
             intent.getDoubleExtra("init3", 0.0)
         )
-        // P0-3：三栏口径按当前账本 dataConfig（原版 ConfigEntity.DataConfig，缺省从旧全局设置迁移）
+        // 读完当前账本并完成旧配置迁移后再绑定选项，避免用默认值覆盖已有配置。
         lifecycleScope.launch {
-            dataConfig = BookDataConfig.load(database, settings.currentBookId, settings)
-            dataConfigReady = true
-            refreshColumnText()
+            val (book, config) = database.withTransaction {
+                val current = database.accountBookDao().find(bookId)
+                current to BookDataConfig.load(database, current, settings)
+            }
+            showCover(book?.icon)
+            setupCoverText(if (book != null) book.useCount == 1L else settings.coverTextDark)
+            setupColumns(config)
         }
     }
 
@@ -219,51 +191,27 @@ class HomeSettingActivity : XxSettingActivity() {
         binding.tvMonthSpeeding.text = AmountUtils.grouped(expense)
     }
 
-    private fun refreshColumnText() {
-        // 原版 HomeFragment.updateMonthInfo 用 DataConfig.getH1Name()/getH2Name()/getH3Name()
-        val c1 = SettingOptions.homeColumnName(dataConfig.h1)
-        val c2 = SettingOptions.homeColumnName(dataConfig.h2)
-        val c3 = SettingOptions.homeColumnName(dataConfig.h3)
-        binding.tvTitle1.text = c1
-        binding.tvTitle2.text = c2
-        binding.tvTitle3.text = c3
-        binding.layout1.setText(c1)
-        binding.layout2.setText(c2)
-        binding.layout3.setText(c3)
-    }
-
-    private fun setupColumns() {
-        binding.layout1.setOnClickListener { pickColumn(1) }
-        binding.layout2.setOnClickListener { pickColumn(2) }
-        binding.layout3.setOnClickListener { pickColumn(3) }
-    }
-
-    /** 原版 showItems：无标题的条目列表（ConfigEntity.k() 的口径名），选中的下标再映射回口径 key。 */
-    private fun pickColumn(slot: Int) {
-        // 数据还没加载完就点栏目，会用默认 h1/h2/h3 覆盖账本已存的配置，先直接返回。
-        if (!dataConfigReady) return
-        SettingNav.list(
-            this,
-            null,
-            SettingOptions.HOME_COLUMNS,
-            cancelable = true
-        ) { which ->
-            val key = SettingOptions.homeColumnKey(which)
-            when (slot) {
-                1 -> dataConfig.h1 = key
-                2 -> dataConfig.h2 = key
-                else -> dataConfig.h3 = key
-            }
-            // 原版 ConfigEntity.l(DataConfig)：写回当前账本 dataConfig JSON
-            lifecycleScope.launch {
-                BookDataConfig.save(database, settings.currentBookId, dataConfig)
-                // 同步旧全局值，供首次迁移与老版本兼容
-                settings.homeColumn1 = dataConfig.h1
-                settings.homeColumn2 = dataConfig.h2
-                settings.homeColumn3 = dataConfig.h3
-                refreshColumnText()
+    private fun setupColumns(config: BookDataConfig) {
+        val names = SettingOptions.HOME_COLUMNS.toList()
+        fun bindColumn(row: CommonSettingTextView, preview: TextView, column: KMutableProperty0<Int>) {
+            val current = SettingOptions.homeColumnIndex(column.get())
+            preview.text = names[current]
+            row.bindChoice(names, current) { which ->
+                preview.text = names[which]
+                column.set(SettingOptions.homeColumnKey(which))
+                val snapshot = config.copy()
+                lifecycleScope.launch {
+                    database.withTransaction { BookDataConfig.save(database, bookId, snapshot) }
+                    // 同步旧全局值，供首次迁移与老版本兼容。
+                    settings.homeColumn1 = snapshot.h1
+                    settings.homeColumn2 = snapshot.h2
+                    settings.homeColumn3 = snapshot.h3
+                }
             }
         }
+        bindColumn(binding.layout1, binding.tvTitle1, config::h1)
+        bindColumn(binding.layout2, binding.tvTitle2, config::h2)
+        bindColumn(binding.layout3, binding.tvTitle3, config::h3)
     }
 
     // ---------------- 卡片顺序 ----------------

@@ -57,7 +57,7 @@ abstract class GlassPage : AppCompatActivity() {
         bottomBar: @Composable () -> Unit = {},
         content: LazyListScope.(Backdrop?) -> Unit
     ) {
-        PageLayout(title, actions, bottomBar) { padding, behavior, backdrop ->
+        GlassPageLayout(title, actions, bottomBar) { padding, behavior, backdrop ->
             val onOffsetChanged: (Float) -> Unit = remember(behavior) {
                 { behavior.state.overscrollOffset = it }
             }
@@ -77,7 +77,7 @@ abstract class GlassPage : AppCompatActivity() {
         actions: @Composable RowScope.() -> Unit = {},
         content: @Composable ColumnScope.() -> Unit
     ) {
-        PageLayout(title, actions, {}) { padding, behavior, _ ->
+        GlassPageLayout(title, actions, {}) { padding, behavior, _ ->
             Column(
                 modifier = Modifier.fillMaxSize().imePadding().nestedScroll(behavior.nestedScrollConnection)
                     .padding(padding).padding(horizontal = 12.dp, vertical = 10.dp),
@@ -85,37 +85,42 @@ abstract class GlassPage : AppCompatActivity() {
             )
         }
     }
+}
 
-    @Composable
-    private fun PageLayout(
-        title: String,
-        actions: @Composable RowScope.() -> Unit,
-        bottomBar: @Composable () -> Unit,
-        content: @Composable (PaddingValues, ScrollBehavior, Backdrop?) -> Unit
-    ) {
-        val behavior = MiuixScrollBehavior()
-        val backdrop = if (isRuntimeShaderSupported()) {
-            rememberLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.surface)
-        } else null
-        Scaffold(bottomBar = bottomBar, topBar = {
-            GlassTopAppBar(
-                title = title,
-                backdrop = backdrop,
-                progressiveBlur = backdrop != null,
-                scrollBehavior = behavior,
-                actions = actions,
-                navigationIcon = {
-                    GlassIconButton(onClick = { onBackPressedDispatcher.onBackPressed() }) {
-                        Icon(painter = rememberSymbolPainter(MiuixIcons.Symbol.ChevronBackward),
-                            contentDescription = "返回", modifier = Modifier.size(28.dp),
-                            tint = MiuixTheme.colorScheme.onSurface)
-                    }
+@Composable
+internal fun AppCompatActivity.GlassPageLayout(
+    title: String,
+    actions: @Composable RowScope.() -> Unit,
+    bottomBar: @Composable () -> Unit,
+    subtitle: String? = null,
+    expandable: Boolean = true,
+    topBarVisible: Boolean = true,
+    content: @Composable (PaddingValues, ScrollBehavior, Backdrop?) -> Unit
+) {
+    val behavior = MiuixScrollBehavior()
+    val backdrop = if (isRuntimeShaderSupported()) {
+        rememberLayerBackdrop(backgroundColor = MiuixTheme.colorScheme.surface)
+    } else null
+    Scaffold(bottomBar = bottomBar, topBar = {
+        if (topBarVisible) GlassTopAppBar(
+            title = title,
+            subtitle = subtitle.orEmpty(),
+            expandable = expandable,
+            backdrop = backdrop,
+            progressiveBlur = backdrop != null,
+            scrollBehavior = behavior,
+            actions = actions,
+            navigationIcon = {
+                GlassIconButton(onClick = { onBackPressedDispatcher.onBackPressed() }) {
+                    Icon(painter = rememberSymbolPainter(MiuixIcons.Symbol.ChevronBackward),
+                        contentDescription = "返回", modifier = Modifier.size(28.dp),
+                        tint = MiuixTheme.colorScheme.onSurface)
                 }
-            )
-        }) { padding ->
-            Box(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
-                content(padding, behavior, backdrop)
             }
+        )
+    }) { padding ->
+        Box(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
+            content(padding, behavior, backdrop)
         }
     }
 }

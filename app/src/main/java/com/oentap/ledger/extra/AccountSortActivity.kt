@@ -3,13 +3,12 @@ package com.oentap.ledger.extra
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.view.View
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.oentap.ledger.R
-import com.oentap.ledger.core.base.XxActivity
+import com.oentap.ledger.core.base.GlassViewActivity
 import com.oentap.ledger.data.AppDatabase
 import com.oentap.ledger.databinding.AccountSortActivityBinding
 import kotlinx.coroutines.launch
@@ -21,7 +20,7 @@ import kotlinx.coroutines.launch
  * 退出时按新顺序写回 AccountEntity.order。账户数不足 2 个的类型不展示，
  * 全部类型都不足 2 个时显示空态 [R.string.account_sort_empty_tip]。
  */
-class AccountSortActivity : XxActivity() {
+class AccountSortActivity : GlassViewActivity() {
 
     private lateinit var binding: AccountSortActivityBinding
     private lateinit var adapter: ExtraAccountSortAdapter
@@ -39,7 +38,7 @@ class AccountSortActivity : XxActivity() {
     }
 
     override fun initView(savedInstanceState: Bundle?) {
-        toolbar.title = "自定义账户顺序"
+        pageTitle = "自定义账户顺序"
         binding.emptyView.setText(R.string.account_sort_empty_tip)
         binding.rvList.layoutManager = LinearLayoutManager(this)
         // 原版 o1.a.f(context, 2dp)：条目上下各留 2dp（统一补齐）

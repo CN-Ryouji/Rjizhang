@@ -1,32 +1,33 @@
 package com.oentap.ledger.budget
 
-import com.oentap.ledger.ui.showLedgerMessage
-import com.oentap.ledger.ui.confirmWithOption
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.view.Menu
-import android.view.MenuItem
-import android.view.View
 import android.widget.Toast
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.unit.dp
+import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.recyclerview.widget.SimpleItemAnimator
-import androidx.compose.foundation.layout.padding
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-import com.oentap.ledger.ui.LedgerAction
-import com.oentap.ledger.ui.LedgerSegments
-import com.oentap.ledger.ui.ledgerContent
-import com.oentap.ledger.ui.showLedgerActions
 import com.oentap.ledger.R
 import com.oentap.ledger.budget.cycle.CycleDetailModel
 import com.oentap.ledger.budget.cycle.CycleExecutor
 import com.oentap.ledger.budget.cycle.CycleSchedule
 import com.oentap.ledger.core.Settings
-import com.oentap.ledger.core.base.BaseActivity
+import com.oentap.ledger.core.base.GlassViewActivity
 import com.oentap.ledger.data.AppDatabase
 import com.oentap.ledger.data.entity.CycleEntity
 import com.oentap.ledger.data.entity.DetailEntity
@@ -35,28 +36,32 @@ import com.oentap.ledger.detail.DetailListActivity
 import com.oentap.ledger.detail.extra.FamilyCardActivity
 import com.oentap.ledger.detail.extra.InstallmentCreateActivity
 import com.oentap.ledger.detail.extra.InstallmentDetailActivity
+import com.oentap.ledger.ui.LedgerAction
+import com.oentap.ledger.ui.LedgerSegments
+import com.oentap.ledger.ui.PickerSearch
+import com.oentap.ledger.ui.confirmWithOption
+import com.oentap.ledger.ui.ledgerContent
+import com.oentap.ledger.ui.showLedgerActions
+import com.oentap.ledger.ui.showLedgerMessage
 import com.oentap.ledger.widget.BookSelectSheet
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-/**
- * 周期记账列表（原版 setting/cycle/CycleActivity，Manifest label=cycle_title「周期记账」）。
- *
- * 布局：res/layout/cycle_activity.xml（AppBar + 全部/周期/分期 切换 + 列表 + FAB）。
- * 任务按「进行中 / 已结束」两组展示；行内可暂停/启动，长按可提前执行 / 编辑 / 删除。
- */
-class CycleListActivity : BaseActivity() {
+/** 周期任务和分期共用搜索与账本切换，账户入口只显示该账户的分期。 */
+class CycleListActivity : GlassViewActivity() {
 
     private lateinit var binding: CycleActivityBinding
     private lateinit var adapter: CycleListAdapter
 
     private var bookId: Long = 0L
     /** 类型过滤：-1 全部 / 0 普通周期 / 1 分期（含消费分期与账单分期）。 */
-    private var filterType: Int = FILTER_ALL
-    private var groupExpanded: MutableMap<String, Boolean> = mutableMapOf()
-    /** 搜索关键字。 */
-    private var keyword: String = ""
+    private var filterType by mutableIntStateOf(FILTER_ALL)
+    private val groupExpanded = mutableMapOf<String, Boolean>()
+    /** null 表示搜索框已关闭，空串表示正在搜索但尚未输入。 */
+    private var keyword by mutableStateOf<String?>(null)
+    private var loadJob: Job? = null
     /** 排序模式（原版 CycleViewModel.mSortMode）：长按菜单「排序」进入，返回键退出。 */
-    private var sortMode: Boolean = false
+    private var sortMode by mutableStateOf(false)
     private lateinit var touchHelper: ItemTouchHelper
     /** 正在拖动的分组 key */
     private var draggingGroup: String? = null
@@ -71,16 +76,20 @@ class CycleListActivity : BaseActivity() {
     override fun initView(savedInstanceState: Bundle?) {
         accountId = intent.getLongExtra(EXTRA_ACCOUNT_ID, 0L)
         val accountMode = accountId > 0L
-        setupToolbar(binding.toolbar)
-        com.oentap.ledger.core.util.InsetsUtils.setNavigationBarMargin(
-            binding.fab, resources.getDimensionPixelSize(R.dimen.fab_margin)
-        )
-        setActionBarTitle(getString(if (accountMode) R.string.cycle_add_installment_manage else R.string.cycle_title))
-        bookId = Settings.get(this).currentBookId
+        pageTitle = getString(if (accountMode) R.string.cycle_add_installment_manage else R.string.cycle_title)
+        keyword = savedInstanceState?.getString(STATE_QUERY)
+        filterType = savedInstanceState?.getInt(STATE_FILTER, FILTER_ALL) ?: FILTER_ALL
+        topActions = {
+            if (sortMode) {
+                PageAction(R.drawable.ot_check, "完成排序", ::exitSortMode)
+            } else {
+                PageAction(R.drawable.ot_search, if (keyword == null) "搜索" else "关闭搜索", ::toggleSearch)
+                PageAction(R.drawable.ot_book, getString(R.string.book_title), ::showBookPicker)
+            }
+        }
         if (accountMode) {
-            // 原版 CycleActivity.initView：账户模式改空态文案并隐藏「全部/周期/分期」切换
             binding.emptyView.setText(R.string.cycle_empty_installment)
-            binding.toggle.visibility = View.GONE
+            binding.fab.contentDescription = getString(R.string.cycle_installment_detail_btn_create)
         }
 
         adapter = CycleListAdapter(object : CycleListAdapter.Callbacks {
@@ -117,21 +126,35 @@ class CycleListActivity : BaseActivity() {
         binding.rvList.adapter = adapter
         attachDragSort()
 
-        if (!accountMode) {
-            val selected = androidx.compose.runtime.mutableIntStateOf(0)
-            val filters = listOf(FILTER_ALL, FILTER_CYCLE, FILTER_INSTALLMENT)
-            val labels = listOf(R.string.budget_type_all, R.string.cycle_normal, R.string.cycle_installment).map { getString(it) }
-            binding.toggle.ledgerContent {
-                LedgerSegments(labels, selected.intValue, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                    selected.intValue = it
-                    filterType = filters[it]
-                    reload()
+        val filters = listOf(FILTER_ALL, FILTER_CYCLE, FILTER_INSTALLMENT)
+        val labels = listOf(R.string.budget_type_all, R.string.cycle_normal, R.string.cycle_installment).map { getString(it) }
+        binding.toggle.ledgerContent {
+            Column(Modifier.padding(horizontal = 12.dp)) {
+                keyword?.let { query ->
+                    val focus = remember { FocusRequester() }
+                    PickerSearch(if (accountMode) "分期" else "周期任务", query, Modifier.focusRequester(focus)) {
+                        keyword = it
+                        reload()
+                    }
+                    LaunchedEffect(focus) { focus.requestFocus() }
+                }
+                if (!accountMode) {
+                    LedgerSegments(labels, filters.indexOf(filterType), Modifier.padding(vertical = 8.dp),
+                        icons = listOf(R.drawable.ot_layers, R.drawable.ot_cycle, R.drawable.ot_card)) {
+                        filterType = filters[it]
+                        reload()
+                    }
                 }
             }
         }
 
         binding.fab.setOnClickListener { showCreateMenu() }
-        reload()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString(STATE_QUERY, keyword)
+        outState.putInt(STATE_FILTER, filterType)
+        super.onSaveInstanceState(outState)
     }
 
     override fun onResume() {
@@ -145,13 +168,24 @@ class CycleListActivity : BaseActivity() {
             exitSortMode()
             return true
         }
+        if (keyword != null) {
+            toggleSearch()
+            return true
+        }
         return super.onBackPressedCompat()
+    }
+
+    private fun toggleSearch() {
+        val previous = keyword
+        keyword = if (previous == null) "" else null
+        if (!previous.isNullOrBlank()) reload()
     }
 
     // ---------------- 数据 ----------------
 
     private fun reload() {
-        lifecycleScope.launch {
+        loadJob?.cancel()
+        loadJob = lifecycleScope.launch {
             bookId = Settings.get(this@CycleListActivity).currentBookId
             val db = AppDatabase.get(applicationContext)
             val all = db.cycleDao().list(bookId)
@@ -192,7 +226,7 @@ class CycleListActivity : BaseActivity() {
             }
             // 原版 setting/cycle/vm/CycleViewModel.java:34-73：备注、金额（含退款与本金）、
             // 收支类型名、大类/小类名、标签名、店铺名都可搜索
-            val kw = keyword.trim()
+            val kw = keyword.orEmpty().trim()
             fun matches(row: CycleRow.ItemRow): Boolean {
                 if (kw.isEmpty()) return true
                 val template = row.template ?: return row.itemTypeName.contains(kw, ignoreCase = true) ||
@@ -232,43 +266,17 @@ class CycleListActivity : BaseActivity() {
 
     private fun rebuildRows() {
         val (running, finished) = currentRows
+        // 空列表交给 EmptySwipeRecyclerView 展示空态，避免分组标题被计为搜索结果。
+        if (running.isEmpty() && finished.isEmpty()) {
+            adapter.submit(emptyList())
+            return
+        }
         val rows = mutableListOf<CycleRow>()
         // 原版 CycleViewModel.java:104-105：两组恒显示；「进行中」默认展开、「已结束」默认折叠
         addGroup(rows, "进行中", running, RUNNING_TITLE, defaultExpanded = true)
         addGroup(rows, "已结束", finished, FINISHED_TITLE, defaultExpanded = false)
 
-        val empty = running.isEmpty() && finished.isEmpty()
-        binding.emptyView.visibility = if (empty) View.VISIBLE else View.GONE
-        binding.rvList.visibility = if (empty) View.GONE else View.VISIBLE
         adapter.submit(rows)
-    }
-
-    override fun onCreateOptionsMenu(menu: Menu): Boolean {
-        menuInflater.inflate(R.menu.activity_menu_cycle, menu)
-        val searchView = menu.findItem(R.id.action_search)?.actionView
-            as? androidx.appcompat.widget.SearchView
-        searchView?.setOnQueryTextListener(object : androidx.appcompat.widget.SearchView.OnQueryTextListener {
-            override fun onQueryTextSubmit(query: String?): Boolean = false
-
-            override fun onQueryTextChange(newText: String?): Boolean {
-                keyword = newText.orEmpty()
-                reload()
-                return true
-            }
-        })
-        return true
-    }
-
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        if (item.itemId == android.R.id.home) {
-            finish()
-            return true
-        }
-        if (item.itemId == R.id.action_book) {
-            showBookPicker()
-            return true
-        }
-        return super.onOptionsItemSelected(item)
     }
 
     /** 原版「选择账本」：切换当前账本并重载周期列表（BookSelectDialog 底部弹窗）。 */
@@ -293,7 +301,7 @@ class CycleListActivity : BaseActivity() {
         defaultExpanded: Boolean
     ) {
         // 原版两组恒显示（即使为空），首次进入时按 defaultExpanded 决定展开态
-        val expanded = groupExpanded[key] ?: defaultExpanded
+        val expanded = groupExpanded[title] ?: defaultExpanded
         rows.add(CycleRow.GroupRow(title = title, count = items.size, expanded = expanded))
         if (expanded) rows.addAll(items.map { it.copy(groupKey = key) })
     }
@@ -362,11 +370,13 @@ class CycleListActivity : BaseActivity() {
 
     private fun enterSortMode() {
         sortMode = true
+        binding.fab.isVisible = false
         adapter.setSortMode(true)
     }
 
     private fun exitSortMode() {
         sortMode = false
+        binding.fab.isVisible = true
         adapter.setSortMode(false)
     }
 
@@ -476,9 +486,8 @@ class CycleListActivity : BaseActivity() {
         private const val RUNNING_TITLE = "running"
         private const val FINISHED_TITLE = "finished"
 
-        private const val ACTION_PRE_EXECUTE = 0
-        private const val ACTION_EDIT = 1
-        private const val ACTION_DELETE = 2
+        private const val STATE_QUERY = "cycle.query"
+        private const val STATE_FILTER = "cycle.filter"
 
         const val EXTRA_ACCOUNT_ID = "init"
 

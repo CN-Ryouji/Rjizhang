@@ -14,7 +14,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.oentap.ledger.R
 import com.oentap.ledger.budget.BudgetPeriod
 import com.oentap.ledger.core.Settings
-import com.oentap.ledger.core.base.XxActivity
+import com.oentap.ledger.core.base.GlassViewActivity
 import com.oentap.ledger.core.util.AmountUtils
 import com.oentap.ledger.core.util.DateUtils
 import com.oentap.ledger.core.widget.WidgetUtils
@@ -42,7 +42,7 @@ import java.util.Locale
  * 三个此前「有 UI 无实现」的维度已落地（0.0.69）：对账状态按 refundAccountId == -100 判定，
  * 地理位置 / 关联按「有 / 无」过滤（明细只存 locationId / linkId，没有可搜索的文本）。
  */
-class SearchFilterActivity : XxActivity() {
+class SearchFilterActivity : GlassViewActivity() {
 
     private lateinit var binding: MainSearchFilterActivityBinding
     private lateinit var commonAdapter: CommonFilterAdapter
@@ -64,8 +64,6 @@ class SearchFilterActivity : XxActivity() {
     private var bookNames: Map<Long, String> = emptyMap()
     private var currencyNames: Map<Long, String> = emptyMap()
 
-    override fun getAppBarLiftTargetView(view: View?): View? = binding.scrollView
-
     override fun initContentView() {
         binding = MainSearchFilterActivityBinding.inflate(layoutInflater)
         setContentView(binding.root)
@@ -77,15 +75,9 @@ class SearchFilterActivity : XxActivity() {
         filter = DetailFilter.fromJson(intent.getStringExtra(EXTRA_FILTER)) ?: DetailFilter()
         savedFilters = SavedFilter.listFromJson(prefs.commonFilters)
 
-        toolbar.title = getString(R.string.search_filter)
-        toolbar.inflateMenu(R.menu.activity_menu_filter)
-        toolbar.setOnMenuItemClickListener { item ->
-            if (item.itemId == R.id.action_save) {
-                saveCommonFilter()
-                true
-            } else {
-                false
-            }
+        pageTitle = getString(R.string.search_filter)
+        topActions = {
+            PageAction(R.drawable.ot_template, getString(R.string.detail_filter_save_common), ::saveCommonFilter)
         }
 
         bindClicks()

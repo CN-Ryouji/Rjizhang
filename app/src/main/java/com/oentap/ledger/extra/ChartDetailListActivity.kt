@@ -123,7 +123,11 @@ class ChartDetailListActivity : BaseActivity() {
                 ) { load() }
             },
             onStatsClick = { _ -> openChart() },
-            onSortClick = { anchor -> showSortPopup(anchor) }
+            currentSort = { sortType },
+            onSortPicked = { index ->
+                sortType = index
+                load()
+            }
         )
         adapter.listTitle = params.title
         binding.rvList.layoutManager = LinearLayoutManager(this)
@@ -173,24 +177,6 @@ class ChartDetailListActivity : BaseActivity() {
             return true
         }
         return super.onBackPressedCompat()
-    }
-
-    /**
-     * 排序弹窗（对齐明细页 DetailListActivity.showSortPopup）：点击「排序」行弹出
-     * 按金额/日期等排序方式，切换后重新加载。
-     */
-    private fun showSortPopup(anchor: View) {
-        val labels = resources.getStringArray(R.array.detail_list_sort)
-        val popup = android.widget.PopupMenu(this, anchor, android.view.Gravity.RIGHT)
-        labels.forEachIndexed { index, label ->
-            popup.menu.add(0, 1000 + index, index, label)
-        }
-        popup.setOnMenuItemClickListener { item ->
-            sortType = item.order
-            load()
-            true
-        }
-        popup.show()
     }
 
     /**

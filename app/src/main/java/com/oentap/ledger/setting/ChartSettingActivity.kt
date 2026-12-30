@@ -7,7 +7,7 @@ import com.oentap.ledger.core.Settings
 import com.oentap.ledger.core.base.XxSettingActivity
 import com.oentap.ledger.databinding.ChartSettingActivityBinding
 import com.oentap.ledger.extra.ChartHomeSettingActivity
-import com.oentap.ledger.widget.DayPickerDialog
+import com.oentap.ledger.ui.chooseOne
 
 /**
  * 报表与统计（原版 com.cxincx.xxjz.setting.SettingChartActivity，布局 chart_setting_activity.xml）。
@@ -28,25 +28,25 @@ class ChartSettingActivity : XxSettingActivity() {
     override fun initView(savedInstanceState: Bundle?) {
         // 原版设置页不动 chart_click_tip（grep setting/ChartSettingActivity.java 无命中）：
         // 气泡只由「首次点击支出报表卡片」关闭，见 chart/ChartFragment.dismissChartTip()
-        toolbar.title = getString(R.string.setting_chart)
+        pageTitle = getString(R.string.setting_chart)
 
         // 原版 layoutChart -> ChartHomeSettingActivity
         binding.layoutChart.setOnClickListener {
             startActivity(Intent(this, ChartHomeSettingActivity::class.java))
         }
 
-        updateMonthStart()
         binding.tvMonthStart.setOnClickListener {
-            DayPickerDialog.show(this, null, 28) { which, _ ->
+            val days = (1..28).map { getString(R.string.setting_month_start_day, it) }
+            SettingNav.numberGrid(this, binding.tvMonthStart.title, days, settings.monthStartDay - 1) { which ->
                 settings.monthStartDay = which + 1
                 updateMonthStart()
             }
         }
 
-        val weekNames = resources.getStringArray(R.array.week_arr)
-        binding.tvWeekStart.setText(weekNames[SettingOptions.weekStartIndex(settings.weekStartDay)])
         binding.tvWeekStart.setOnClickListener {
-            SettingNav.listArray(this, R.array.week_arr) { which ->
+            val weekNames = resources.getStringArray(R.array.week_arr).toList()
+            val current = SettingOptions.weekStartIndex(settings.weekStartDay)
+            chooseOne(binding.tvWeekStart.title, weekNames, current) { which ->
                 settings.weekStartDay = SettingOptions.weekStartDayFromIndex(which)
                 binding.tvWeekStart.setText(weekNames[which])
             }

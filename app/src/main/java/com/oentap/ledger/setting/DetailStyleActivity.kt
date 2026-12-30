@@ -7,7 +7,7 @@ import android.widget.ImageView
 import com.google.android.material.color.MaterialColors
 import com.oentap.ledger.R
 import com.oentap.ledger.core.Settings
-import com.oentap.ledger.core.base.XxActivity
+import com.oentap.ledger.core.base.GlassViewActivity
 import com.oentap.ledger.core.util.AmountUtils
 import com.oentap.ledger.core.util.TextTileDrawable
 import com.oentap.ledger.data.entity.DetailEntity
@@ -24,7 +24,7 @@ import com.oentap.ledger.widget.CommonSettingSwitch
  * 每个开关一改就写入配置并立即刷新示例行（updateView），示例行用真实明细行渲染器绘制；
  * 标签 / 商家 / 角色三行在对应功能关闭时隐藏。
  */
-class DetailStyleActivity : XxActivity() {
+class DetailStyleActivity : GlassViewActivity() {
 
     private lateinit var binding: SettingDetailStyleActivityBinding
     private val settings by lazy { Settings.get(this) }
@@ -50,10 +50,8 @@ class DetailStyleActivity : XxActivity() {
         setContentView(binding.root)
     }
 
-    override fun getAppBarLiftTargetView(view: View?): View? = null
-
     override fun initView(savedInstanceState: Bundle?) {
-        toolbar.title = getString(R.string.setting_detail_style)
+        pageTitle = getString(R.string.setting_detail_style)
 
         renderer.accountNames = mapOf(1L to "微信钱包")
 

@@ -22,7 +22,7 @@ import androidx.viewpager.widget.ViewPager
 import com.bumptech.glide.Glide
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.oentap.ledger.R
-import com.oentap.ledger.core.base.XxActivity
+import com.oentap.ledger.core.base.GlassViewActivity
 import com.oentap.ledger.data.AppDatabase
 import com.oentap.ledger.data.entity.DetailEntity
 import com.oentap.ledger.databinding.DetailPhotoActivityBinding
@@ -43,7 +43,8 @@ import kotlinx.coroutines.launch
  * - 「自动删除相册原图」（image_auto_delete）由 PhotoPickHelper 统一实现（选图/拍照后询问删除源文件）；
  * - 删除图片只从列表移除、不删除磁盘文件（避免误删用户相册/文件）。
  */
-class DetailPhotoActivity : XxActivity() {
+class DetailPhotoActivity : GlassViewActivity() {
+    override val expandableTitle = false
 
     private lateinit var binding: DetailPhotoActivityBinding
 
@@ -62,11 +63,9 @@ class DetailPhotoActivity : XxActivity() {
         setContentView(binding.root)
     }
 
-    override fun getAppBarLiftTargetView(view: View?): View? = null
-
     override fun initView(savedInstanceState: Bundle?) {
         // 原版 Manifest label = setting_item_show_image（图片）
-        toolbar.title = getString(R.string.setting_item_show_image)
+        pageTitle = getString(R.string.setting_item_show_image)
         detailId = intent.getLongExtra(EXTRA_DETAIL_ID, 0L)
         editable = intent.getBooleanExtra(EXTRA_EDITABLE, true)
         initialIndex = intent.getIntExtra(EXTRA_INDEX, 0)
@@ -91,35 +90,6 @@ class DetailPhotoActivity : XxActivity() {
         }
     }
 
-    override fun onCreateOptionsMenu(menu: android.view.Menu): Boolean {
-        // 原版 DetailPhotoActivity：可编辑时才有「添加 / 删除 / 分享」三项
-        if (editable) menuInflater.inflate(R.menu.activity_menu_photo, menu)
-        return true
-    }
-
-    override fun onOptionsItemSelected(item: android.view.MenuItem): Boolean {
-        return when (item.itemId) {
-            android.R.id.home -> {
-                finish()
-                true
-            }
-            R.id.action_add -> {
-                showAddDialog()
-                true
-            }
-            R.id.action_delete -> {
-                confirmDelete()
-                true
-            }
-            R.id.action_share -> {
-                // 原版 DetailPhotoActivity.showShareDialog：弹「分享 / 保存至相册」两项
-                showShareDialog()
-                true
-            }
-            else -> super.onOptionsItemSelected(item)
-        }
-    }
-
     private fun setup() {
         if (started || isFinishingOrDestroyed()) return
         started = true
@@ -129,9 +99,13 @@ class DetailPhotoActivity : XxActivity() {
         }
         lastSaved = DetailPhotoStore.encode(images)
 
-        // 菜单在 onCreateOptionsMenu 里声明：setupToolbar() 已经 setSupportActionBar，
-        // 这里再 toolbar.inflateMenu 会被 ActionBar 覆盖（同 DetailListActivity 的注释）。
-        invalidateOptionsMenu()
+        if (editable) {
+            topActions = {
+                PageAction(R.drawable.ot_add, getString(R.string.action_add), ::showAddDialog)
+                PageAction(R.drawable.ot_trash, getString(R.string.action_delete), ::confirmDelete)
+                PageAction(R.drawable.ic_action_share, getString(R.string.base_action_share), ::showShareDialog)
+            }
+        }
 
         pagerAdapter = PhotoPagerAdapter()
         binding.viewpager.adapter = pagerAdapter
@@ -152,9 +126,9 @@ class DetailPhotoActivity : XxActivity() {
      * （对应原版 appBarLayout 的 slide_out_to_top 与根布局 setBackgroundColor(MEASURED_STATE_MASK)）。
      */
     private fun toggleChrome() {
-        val hide = appBarLayout.visibility == View.VISIBLE
+        val hide = pageTopBarVisible
         val target = if (hide) View.GONE else View.VISIBLE
-        appBarLayout.visibility = target
+        pageTopBarVisible = !hide
         binding.indicator.visibility = target
         binding.fab.visibility = target
         binding.root.setBackgroundColor(if (hide) Color.BLACK else Color.TRANSPARENT)

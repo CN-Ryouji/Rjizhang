@@ -28,7 +28,7 @@ class BxSettingActivity : XxSettingActivity() {
     }
 
     override fun initView(savedInstanceState: Bundle?) {
-        toolbar.title = getString(R.string.setting_bx)
+        pageTitle = getString(R.string.setting_bx)
 
         // 账户首页显示「待报销」：勾选 = !bxNotShow
         binding.layoutBxShow.setCheckedWithoutAnim(settings.bxShow)

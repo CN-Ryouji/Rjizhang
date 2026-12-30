@@ -24,7 +24,7 @@ class RemarkSettingActivity : XxSettingActivity() {
     }
 
     override fun initView(savedInstanceState: Bundle?) {
-        toolbar.title = getString(R.string.setting_remark_setting)
+        pageTitle = getString(R.string.setting_remark_setting)
 
         val prefs = ExtraPrefs(this)
         binding.layoutRemarkLink.setCheckedWithoutAnim(prefs.remarkLink)

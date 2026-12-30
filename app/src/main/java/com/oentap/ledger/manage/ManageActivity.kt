@@ -2,6 +2,7 @@ package com.oentap.ledger.manage
 
 import android.view.View
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -42,7 +43,7 @@ abstract class ManageActivity : GlassPage() {
     protected open fun applyFilter() = Unit
     protected open fun exitMode() = Unit
 
-    private fun toggleSearch() {
+    protected fun toggleSearch() {
         searching = !searching
         if (!searching) {
             query = ""
@@ -60,6 +61,17 @@ abstract class ManageActivity : GlassPage() {
         view: View,
         searchTitle: String = pageTitle.removeSuffix("管理"),
         actions: @Composable () -> Unit = {}
+    ) {
+        ManageContent(searchTitle, actions) {
+            AndroidView(factory = { view }, modifier = Modifier.fillMaxWidth().weight(1f))
+        }
+    }
+
+    @Composable
+    protected fun ManageContent(
+        searchTitle: String,
+        actions: @Composable () -> Unit = {},
+        content: @Composable ColumnScope.() -> Unit
     ) {
         val choosing = batchMode || transferTip != null
         BackHandler(enabled = choosing || searching) {
@@ -86,7 +98,7 @@ abstract class ManageActivity : GlassPage() {
                 LaunchedEffect(focus) { focus.requestFocus() }
             }
             transferTip?.let { LedgerNotice(it, Modifier.padding(bottom = 10.dp)) }
-            AndroidView(factory = { view }, modifier = Modifier.fillMaxWidth().weight(1f))
+            content()
         }
     }
 

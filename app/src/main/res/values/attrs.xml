@@ -175,6 +175,7 @@
     <declare-styleable name="CommonSettingSwitch">
         <attr name="cs_click_layout" format="boolean" />
         <attr name="cs_icon" format="reference" />
+        <attr name="icon_tint" />
         <attr name="cs_sub_title" format="string" />
         <attr name="cs_switch_clickable" format="boolean" />
         <attr name="cs_tip_text" format="string" />

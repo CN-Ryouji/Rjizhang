@@ -1,11 +1,15 @@
 package com.oentap.ledger.auto
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.oentap.ledger.ui.LedgerSegments
+import com.oentap.ledger.ui.ledgerContent
 import com.oentap.ledger.ui.chooseOne
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.view.Menu
-import android.view.MenuItem
 import android.view.View
 import androidx.lifecycle.lifecycleScope
 import com.oentap.ledger.auto.AutoAccessibilityService
@@ -37,7 +41,8 @@ class AutoNotifySettingActivity : XxSettingActivity() {
     }
 
     override fun initView(savedInstanceState: Bundle?) {
-        toolbar.title = getString(R.string.auto_notify_label2)
+        pageTitle = getString(R.string.auto_notify_label2)
+        helpAction = { HelpActivity.start(this, "file:///android_asset/support/auto/23.html") }
 
         binding.layoutSetting.setOnClickListener { AutoStarter.openAppNotificationSettings(this) }
         setupStyle()
@@ -65,37 +70,19 @@ class AutoNotifySettingActivity : XxSettingActivity() {
         applyStyleVisibility()
     }
 
-    override fun onCreateOptionsMenu(menu: Menu): Boolean {
-        menuInflater.inflate(R.menu.common_action_menu_info_circle, menu)
-        return true
-    }
-
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        if (item.itemId == R.id.action_info) {
-            // 原版 onOptionsItemSelected：action_info → 帮助页 auto/23.html
-            HelpActivity.start(this, "file:///android_asset/support/auto/23.html")
-            return true
-        }
-        return super.onOptionsItemSelected(item)
-    }
-
     // ---- 样式 ----
 
     private fun setupStyle() {
-        binding.rgStyle.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (!isChecked) return@addOnButtonCheckedListener
-            settings.notifyStyle = if (checkedId == R.id.rb_custom) {
-                AutoSettings.NOTIFY_STYLE_CLASSIC
-            } else {
-                AutoSettings.NOTIFY_STYLE_SYSTEM
+        binding.rgStyle.ledgerContent {
+            var selected by remember {
+                mutableIntStateOf(if (settings.notifyStyle == AutoSettings.NOTIFY_STYLE_CLASSIC) 1 else 0)
             }
-            applyStyleVisibility()
-            refreshNotification()
-        }
-        if (settings.notifyStyle == AutoSettings.NOTIFY_STYLE_CLASSIC) {
-            binding.rgStyle.check(R.id.rb_custom)
-        } else {
-            binding.rgStyle.check(R.id.rb_system)
+            LedgerSegments(listOf("使用原生样式", "使用经典样式"), selected) { index ->
+                selected = index
+                settings.notifyStyle = if (index == 1) AutoSettings.NOTIFY_STYLE_CLASSIC else AutoSettings.NOTIFY_STYLE_SYSTEM
+                applyStyleVisibility()
+                refreshNotification()
+            }
         }
     }
 

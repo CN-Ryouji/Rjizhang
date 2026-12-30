@@ -4,17 +4,16 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.view.View
 import android.view.ViewGroup
-import androidx.appcompat.widget.SearchView
+import androidx.activity.compose.BackHandler
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.oentap.ledger.R
-import com.oentap.ledger.core.base.XxActivity
 import com.oentap.ledger.data.AppDatabase
 import com.oentap.ledger.data.entity.DetailEntity
 import com.oentap.ledger.databinding.MainSearchSelectActivityBinding
+import com.oentap.ledger.manage.ManageActivity
 import kotlinx.coroutines.launch
 
 import androidx.compose.foundation.background
@@ -48,37 +47,29 @@ import androidx.compose.ui.semantics.selected
  * 分组行按原版行为：默认收起，点标题展开/收起并同步整组勾选（o3.a.d = !d 且整组 f8229e 同步），
  * 点勾选框只切换整组选中、不动展开状态；搜索时自动摊开命中的分组与子项。
  */
-class SearchFilterSelectActivity : XxActivity() {
+class SearchFilterSelectActivity : ManageActivity() {
 
-    private lateinit var binding: MainSearchSelectActivityBinding
+    private val filterList by lazy { MainSearchSelectActivityBinding.inflate(layoutInflater) }
     private lateinit var adapter: SelectAdapter
 
     private var kind: Int = KIND_TYPE
     private var detailTypeMode: Int = 0
-    private var bookId: Long = 0L
     private var allMode: Boolean = true
 
     private val selected = LinkedHashSet<Long>()
     private val rows = mutableListOf<SelectRow>()
 
-    override fun getAppBarLiftTargetView(view: View?): View? = binding.rvList
-
-    override fun initContentView() {
-        binding = MainSearchSelectActivityBinding.inflate(layoutInflater)
-        setContentView(binding.root)
-    }
-
-    override fun initView(savedInstanceState: Bundle?) {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
         kind = intent.getIntExtra(EXTRA_KIND, KIND_TYPE)
         detailTypeMode = intent.getIntExtra(EXTRA_MODE, 0)
-        bookId = extraBookId(this)
         intent.getLongArrayExtra(EXTRA_SELECTED)?.let {
             selected.clear()
             selected.addAll(it.toList())
             allMode = it.isEmpty()
         }
 
-        setActionBarTitle(getString(titleResOf(kind)))
+        pageTitle = getString(titleResOf(kind))
 
         adapter = SelectAdapter(
             onAllClick = { clickAll() },
@@ -86,38 +77,24 @@ class SearchFilterSelectActivity : XxActivity() {
             onGroupCheckClick = { row -> clickGroup(row) },
             onItemClick = { id -> clickItem(id) }
         )
-        binding.rvList.layoutManager = LinearLayoutManager(this)
-        // 原版 o1.a.f(context, 2dp)：条目上下各留 2dp（统一补齐）
-        binding.rvList.addItemDecoration(
+        filterList.rvList.layoutManager = LinearLayoutManager(this)
+        filterList.rvList.addItemDecoration(
             com.oentap.ledger.core.util.ListSpacing(com.oentap.ledger.core.util.UiUtils.dp(this, 2f))
         )
-        binding.rvList.setHasFixedSize(true)
-        binding.rvList.itemAnimator = null
-        binding.rvList.adapter = adapter
+        filterList.rvList.setHasFixedSize(true)
+        filterList.rvList.itemAnimator = null
+        filterList.rvList.adapter = adapter
 
         loadData()
     }
 
-    // setSupportActionBar 之后再调 toolbar.inflateMenu 会被 ActionBar 覆盖（同 misc/DetailPhotoActivity 的坑），
-    // 所以搜索菜单必须走 onCreateOptionsMenu。
-    override fun onCreateOptionsMenu(menu: android.view.Menu): Boolean {
-        menuInflater.inflate(R.menu.common_action_menu_search_view, menu)
-        setupSearch(menu)
-        return true
+    @Composable
+    override fun Content() {
+        BackHandler { submit() }
+        ManageList(filterList.root)
     }
 
-    private fun setupSearch(menu: android.view.Menu) {
-        val item = menu.findItem(R.id.action_search) ?: return
-        val searchView = item.actionView as? SearchView ?: return
-        searchView.queryHint = getString(R.string.action_search)
-        searchView.setOnQueryTextListener(object : SearchView.OnQueryTextListener {
-            override fun onQueryTextSubmit(query: String?): Boolean = false
-            override fun onQueryTextChange(newText: String?): Boolean {
-                adapter.filter(newText.orEmpty())
-                return true
-            }
-        })
-    }
+    override fun applyFilter() = adapter.rebuild()
 
     // ---------------- 选择逻辑 ----------------
 
@@ -302,11 +279,6 @@ class SearchFilterSelectActivity : XxActivity() {
         else -> R.string.account_reconciliation_state
     }
 
-    override fun onBackPressedCompat(): Boolean {
-        submit()
-        return true
-    }
-
     // ---------------- 列表 ----------------
 
     private sealed class SelectRow {
@@ -337,62 +309,41 @@ class SearchFilterSelectActivity : XxActivity() {
             rebuild()
         }
 
-        private var keyword: String = ""
-
-        /** 关键字过滤（原版 SearchFilterSelectViewModel.search）；「全部」行始终保留。 */
-        fun filter(query: String) {
-            keyword = query
-            rebuild()
-        }
-
         /**
          * 按「是否展开」重建可见行：收起的分组只显示标题行，展开的才跟子项。
          * 有关键字时忽略展开状态，把命中的分组与子项都摊开（否则搜到的子项被收起的分组藏起来）。
          */
         fun rebuild() {
             visible.clear()
-            val searching = keyword.isNotBlank()
+            val query = keyword
+            // 顶层项排在所有分组之前，分组行后紧跟其子项。
+            var parent: SelectRow.Group? = null
+            var parentMatches = false
+            var parentVisible = false
             allRows.forEach { row ->
                 when (row) {
                     is SelectRow.All -> visible.add(row)
                     is SelectRow.Group -> {
-                        val groupHit = searching && row.title.contains(keyword, true)
-                        if (!searching || groupHit) {
-                            visible.add(row)
-                        } else {
-                            // 分组标题没命中，但可能有子项命中，标题照样要显示
-                            visible.add(row)
-                        }
+                        parent = row
+                        parentMatches = row.title.contains(query, ignoreCase = true)
+                        parentVisible = parentMatches
+                        if (parentVisible) visible.add(row)
                     }
                     is SelectRow.Item -> {
-                        val parent = parentOf(row)
-                        val shown = if (searching) {
-                            row.name.contains(keyword, true) ||
-                                (parent != null && parent.title.contains(keyword, true))
-                        } else {
-                            parent == null || parent.expanded
+                        val group = parent
+                        if (query.isEmpty()) {
+                            if (group == null || group.expanded) visible.add(row)
+                        } else if (parentMatches || row.name.contains(query, ignoreCase = true)) {
+                            if (group != null && !parentVisible) {
+                                visible.add(group)
+                                parentVisible = true
+                            }
+                            visible.add(row)
                         }
-                        if (shown) visible.add(row)
                     }
                 }
             }
             notifyDataSetChanged()
-        }
-
-        /** 子项所属分组（Item 只存 id，用 ids 反查；找不到返回 null 表示是顶层项）。 */
-        private fun parentOf(item: SelectRow.Item): SelectRow.Group? {
-            var result: SelectRow.Group? = null
-            allRows.forEach { row ->
-                if (row is SelectRow.Group && result == null && row.ids.contains(item.id) && row.expanded) {
-                    result = row
-                }
-            }
-            if (result != null) return result
-            // 收起的分组也要认得出来（用于关键字过滤时判断归属）
-            allRows.forEach { row ->
-                if (row is SelectRow.Group && result == null && row.ids.contains(item.id)) result = row
-            }
-            return result
         }
 
         override fun getItemCount(): Int = visible.size

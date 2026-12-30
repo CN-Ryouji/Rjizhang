@@ -10,7 +10,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.RecyclerView
 import com.oentap.ledger.R
 import com.oentap.ledger.widget.CommonLinearLayoutManager
-import com.oentap.ledger.core.base.XxActivity
+import com.oentap.ledger.core.base.GlassViewActivity
 import com.oentap.ledger.core.util.CategoryIcon
 import com.oentap.ledger.core.util.CategoryIconBinder
 import com.oentap.ledger.data.repo.bookIdMatches
@@ -25,7 +25,7 @@ import com.oentap.ledger.databinding.AutoDefaultTypeItemBinding
 import kotlinx.coroutines.launch
 
 /** 自动记账按账本单独设置默认支出、收入小类，未选择时用 0 表示。 */
-class AutoDefaultTypeActivity : XxActivity() {
+class AutoDefaultTypeActivity : GlassViewActivity() {
 
     private lateinit var binding: AutoDefaultTypeActivityBinding
     private lateinit var adapter: BookAdapter
@@ -36,7 +36,7 @@ class AutoDefaultTypeActivity : XxActivity() {
     }
 
     override fun initView(savedInstanceState: Bundle?) {
-        toolbar.title = getString(R.string.auto_type_setting)
+        pageTitle = getString(R.string.auto_type_setting)
         binding.tipView.autoVisibility("auto_default_type_tip")
         adapter = BookAdapter(onSpeeding = { book -> showTypeDialog(book, 0) },
             onIncome = { book -> showTypeDialog(book, 1) })

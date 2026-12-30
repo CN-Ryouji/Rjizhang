@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.semantics.selected
@@ -21,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -102,8 +104,16 @@ internal fun ChoicePanel(
             }
         }
         val shape = RoundedCornerShape(20.dp)
+        val highlight = colorResource(R.color.md_theme_primary)
+        val listState = key(query, group) {
+            val first = remember {
+                if (multi || query.isNotBlank()) 0
+                else (visible.indexOfFirst { it.id in ids } - 1).coerceAtLeast(0)
+            }
+            rememberLazyListState(initialFirstVisibleItemIndex = first)
+        }
         LazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth().heightIn(min = 60.dp, max = 430.dp)
-            .clip(shape).background(colors.surfaceContainer), contentPadding = PaddingValues(6.dp)) {
+            .clip(shape).background(colors.surfaceContainer), state = listState, contentPadding = PaddingValues(6.dp)) {
             if (visible.isEmpty()) item {
                 Text(if (query.isNotBlank()) "没有匹配项" else "暂无$title", Modifier.padding(15.dp),
                     fontSize = 15.sp, color = colors.onSurfaceVariantSummary)
@@ -111,14 +121,14 @@ internal fun ChoicePanel(
             items(visible, key = { it.id }) { item ->
                 val checked = item.id in ids
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp))
-                    .background(if (checked) colors.primary.copy(.09f) else colors.surfaceContainer)
+                    .background(if (checked) highlight.copy(.14f) else colors.surfaceContainer)
                     .semantics { selected = checked }.clickable {
                         if (!multiple) submit(listOf(item.id))
                         else update(if (checked) ids - item.id else ids + item.id)
                     }.heightIn(min = 51.dp).padding(horizontal = 13.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(item.name, Modifier.weight(1f), fontSize = 16.sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
-                        color = if (checked) colors.primary else colors.onSurface,
+                        color = if (checked) highlight else colors.onSurface,
                         fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Normal)
                     val amount = amounts[item.id]
                     if (amount != null && split != null) {
@@ -132,9 +142,9 @@ internal fun ChoicePanel(
                         }
                     }
                     if (checked || multiple) {
-                        Box(Modifier.size(22.dp).background(if (checked) colors.primary else colors.onSurface.copy(.08f),
+                        Box(Modifier.size(22.dp).background(if (checked) highlight else colors.onSurface.copy(.08f),
                             if (multiple) RoundedCornerShape(7.dp) else CircleShape), contentAlignment = Alignment.Center) {
-                            if (checked) Icon(painterResource(R.drawable.ot_check), null, Modifier.size(16.dp), tint = colors.onPrimary)
+                            if (checked) Icon(painterResource(R.drawable.ot_check), null, Modifier.size(16.dp), tint = colorResource(R.color.md_theme_onPrimary))
                         }
                     }
                 }

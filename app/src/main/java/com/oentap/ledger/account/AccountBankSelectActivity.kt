@@ -4,17 +4,22 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.view.LayoutInflater
-import android.view.View
-import android.view.ViewGroup
-import androidx.appcompat.widget.SearchView
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import com.oentap.ledger.R
-import com.oentap.ledger.core.base.XxActivity
-import com.oentap.ledger.databinding.AccountTypeListItemBinding
-import com.oentap.ledger.databinding.AccountTypeSelectActivityBinding
+import com.oentap.ledger.extra.BankPickerRow
 import com.oentap.ledger.extra.ExtraBanks
+import com.oentap.ledger.manage.ManageActivity
+import top.yukonga.miuix.kmp.basic.Card
 
 /**
  * 新增账户 - 选择银行 / 机构（原版 account/AccountBankSelectActivity）。
@@ -22,67 +27,52 @@ import com.oentap.ledger.extra.ExtraBanks
  * 原版流程：添加账户 -> 选账户类型 -> 选银行/机构 -> 账户表单。
  * 表单里的「账户图标」也复用本页（iconOnly 模式）挑选银行图标。
  */
-class AccountBankSelectActivity : XxActivity() {
+class AccountBankSelectActivity : ManageActivity() {
 
-    private lateinit var binding: AccountTypeSelectActivityBinding
-    private lateinit var adapter: BankAdapter
     private var type: Int = 0
     private var typeName: String = ""
     private var iconOnly: Boolean = false
     private var all: List<AccountBankItem> = emptyList()
-    private var query: String = ""
 
-    override fun initContentView() {
-        binding = AccountTypeSelectActivityBinding.inflate(layoutInflater)
-        setContentView(binding.root)
-    }
-
-    override fun initView(savedInstanceState: Bundle?) {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
         type = intent.getIntExtra(EXTRA_TYPE, 0)
         typeName = intent.getStringExtra(EXTRA_TYPE_NAME).orEmpty()
         if (typeName.isEmpty()) typeName = AccountTypes.nameOf(this, type)
         iconOnly = intent.getBooleanExtra(EXTRA_ICON_ONLY, false)
-        val title = if (iconOnly) {
+        pageTitle = if (iconOnly) {
             getString(R.string.account_icon)
         } else {
             getString(R.string.account_create_title, typeName)
         }
-        toolbar.title = title
-        setActionBarTitle(title)
-
-        // 图标模式：原版 AccountIconActivity 的分组（通用 + 互联网 + 银行）
         all = if (iconOnly) AccountBanks.iconItems(this) else AccountBanks.items(this, type)
-        adapter = BankAdapter(ArrayList(all)) { item -> onPicked(item) }
-        binding.rvList.layoutManager = LinearLayoutManager(this)
-        binding.rvList.addItemDecoration(
-            AccountItemSpacing(com.oentap.ledger.core.util.UiUtils.dp(this, 2f))
-        )
-        binding.rvList.setHasFixedSize(true)
-        binding.rvList.adapter = adapter
     }
 
-    override fun onCreateOptionsMenu(menu: android.view.Menu): Boolean {
-        menuInflater.inflate(R.menu.common_action_menu_search_view, menu)
-        for (i in 0 until menu.size()) {
-            val view = menu.getItem(i).actionView as? SearchView ?: continue
-            view.setOnQueryTextListener(object : SearchView.OnQueryTextListener {
-                override fun onQueryTextSubmit(query: String?): Boolean = false
-                override fun onQueryTextChange(newText: String?): Boolean {
-                    filter(newText.orEmpty())
-                    return true
+    @Composable
+    override fun Content() {
+        val searchTitle = when {
+            iconOnly -> pageTitle
+            type == AccountBanks.TYPE_NET -> typeName
+            else -> "银行或机构"
+        }
+        ManageContent(searchTitle) {
+            val query = keyword
+            val results = remember(query) {
+                all.filter { it.name == "自定义" || ExtraBanks.matches(it.name, query) }
+            }
+            val state = rememberLazyListState()
+            LaunchedEffect(query) { state.scrollToItem(0) }
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                state = state,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                contentPadding = PaddingValues(bottom = 16.dp)
+            ) {
+                items(results) { bank ->
+                    Card { BankPickerRow(bank.name, bank.iconRes) { onPicked(bank) } }
                 }
-            })
+            }
         }
-        return true
-    }
-
-    private fun filter(keyword: String) {
-        query = keyword.trim()
-        // 原版过滤保留末尾「自定义」行，点它时用搜索词作为账户名
-        val list = if (query.isEmpty()) all else all.filter {
-            ExtraBanks.matches(it.name, query) || it.name == "自定义"
-        }
-        adapter.update(list)
     }
 
     private fun onPicked(item: AccountBankItem) {
@@ -95,36 +85,9 @@ class AccountBankSelectActivity : XxActivity() {
             return
         }
         val custom = item.name == "自定义"
-        val name = if (custom) query else item.name
+        val name = if (custom) keyword else item.name
         AccountEditActivity.start(this, type, item.iconRes, name, typeName)
         finish()
-    }
-
-    private class BankAdapter(
-        private val items: MutableList<AccountBankItem>,
-        private val onClick: (AccountBankItem) -> Unit
-    ) : RecyclerView.Adapter<BankAdapter.Holder>() {
-
-        class Holder(val binding: AccountTypeListItemBinding) : RecyclerView.ViewHolder(binding.root)
-
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder =
-            Holder(AccountTypeListItemBinding.inflate(LayoutInflater.from(parent.context), parent, false))
-
-        override fun onBindViewHolder(holder: Holder, position: Int) {
-            val item = items[position]
-            holder.binding.tvName.text = item.name
-            holder.binding.imgIcon.setImageResource(item.iconRes)
-            holder.binding.tvSubName.visibility = View.GONE
-            holder.binding.root.setOnClickListener { onClick(item) }
-        }
-
-        override fun getItemCount(): Int = items.size
-
-        fun update(list: List<AccountBankItem>) {
-            items.clear()
-            items.addAll(list)
-            notifyDataSetChanged()
-        }
     }
 
     companion object {

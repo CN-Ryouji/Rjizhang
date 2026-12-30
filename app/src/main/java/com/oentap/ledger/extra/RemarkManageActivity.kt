@@ -4,13 +4,12 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.view.LayoutInflater
-import android.view.View
 import android.view.ViewGroup
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.oentap.ledger.R
-import com.oentap.ledger.core.base.XxActivity
+import com.oentap.ledger.core.base.GlassViewActivity
 import com.oentap.ledger.databinding.DetailCommonRemarkItemBinding
 import com.oentap.ledger.databinding.DetailCommonRemarkSettingActivityBinding
 import kotlinx.coroutines.launch
@@ -22,12 +21,10 @@ import kotlinx.coroutines.launch
  * 数据：AppConfigEntity JSON（见 [CommonRemarkStore]）。
  * 交互：FAB 新增、点条目编辑、删除按钮二次确认、长按拖动排序。
  */
-class RemarkManageActivity : XxActivity() {
+class RemarkManageActivity : GlassViewActivity() {
 
     private lateinit var binding: DetailCommonRemarkSettingActivityBinding
     private lateinit var adapter: RemarkAdapter
-
-    override fun getAppBarLiftTargetView(view: View?): View? = binding.rvList
 
     override fun initContentView() {
         binding = DetailCommonRemarkSettingActivityBinding.inflate(layoutInflater)
@@ -35,7 +32,7 @@ class RemarkManageActivity : XxActivity() {
     }
 
     override fun initView(savedInstanceState: Bundle?) {
-        toolbar.title = getString(R.string.setting_remark_common)
+        pageTitle = getString(R.string.setting_remark_common)
 
         adapter = RemarkAdapter(
             onClick = { index -> editRemark(index) },

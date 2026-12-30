@@ -6,7 +6,7 @@ import android.os.Bundle
 import android.view.View
 import androidx.lifecycle.lifecycleScope
 import com.oentap.ledger.R
-import com.oentap.ledger.core.base.XxActivity
+import com.oentap.ledger.core.base.GlassViewActivity
 import com.oentap.ledger.data.AppDatabase
 import com.oentap.ledger.data.entity.AccountEntity
 import com.oentap.ledger.data.entity.DetailEntity
@@ -27,7 +27,8 @@ import kotlinx.coroutines.launch
  * 保存逻辑见 [BxRepository.saveBx]：结束报销时明细 bx 置 2 并写一条「报销款」收入明细；
  * 差额部分按原版规则记为收入/支出明细。
  */
-class BxConfirmActivity : XxActivity(), OnKbTextChangeListener, OnKbConfirmListener {
+class BxConfirmActivity : GlassViewActivity(), OnKbTextChangeListener, OnKbConfirmListener {
+    override val expandableTitle = false
 
     private lateinit var binding: BxConfirmActivityBinding
     private lateinit var repository: BxRepository
@@ -63,7 +64,7 @@ class BxConfirmActivity : XxActivity(), OnKbTextChangeListener, OnKbConfirmListe
         accountId = intent.getLongExtra(EXTRA_ACCOUNT_ID, 0L)
         time = intent.getLongExtra(EXTRA_TIME, System.currentTimeMillis())
 
-        toolbar.title = getString(R.string.bx)
+        pageTitle = getString(R.string.bx)
         binding.keyboard.setType(2)
         binding.keyboard.setKbOnTextChangeListener(this)
         binding.keyboard.setKbOnConfirmListener(this)

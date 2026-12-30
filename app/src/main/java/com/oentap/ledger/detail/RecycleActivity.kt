@@ -10,7 +10,7 @@ import android.widget.Toast
 import androidx.lifecycle.lifecycleScope
 import com.oentap.ledger.R
 import com.oentap.ledger.core.Settings
-import com.oentap.ledger.core.base.XxActivity
+import com.oentap.ledger.core.base.GlassViewActivity
 import com.oentap.ledger.data.AppDatabase
 import com.oentap.ledger.databinding.RecycleListActivityBinding
 import com.oentap.ledger.widget.CommonLinearLayoutManager
@@ -24,7 +24,7 @@ import kotlinx.coroutines.launch
  * - 列表数据：DetailDao.observeRecycleBin(bookId)（isDelete = 1）
  * - 还原：DetailDao.restore(id)；彻底删除：DetailDao.deleteForever(id)
  */
-class RecycleActivity : XxActivity() {
+class RecycleActivity : GlassViewActivity() {
 
     private lateinit var binding: RecycleListActivityBinding
     private lateinit var adapter: RecycleDetailAdapter
@@ -36,11 +36,9 @@ class RecycleActivity : XxActivity() {
         setContentView(binding.root)
     }
 
-    override fun getAppBarLiftTargetView(view: View?): View? = binding.rvList
-
     override fun initView(savedInstanceState: Bundle?) {
         bookId = Settings.get(this).currentBookId
-        toolbar.title = getString(R.string.recycle_label_detail)
+        pageTitle = getString(R.string.recycle_label_detail)
 
         adapter = RecycleDetailAdapter { selection -> updateButtons(selection) }
         binding.rvList.layoutManager = CommonLinearLayoutManager(this)
@@ -48,7 +46,6 @@ class RecycleActivity : XxActivity() {
         binding.rvList.setHasFixedSize(true)
         binding.rvList.itemAnimator = null
         // 原版 initFitsSystemView：u2.b.b(0, layoutButton) → 底栏让出导航栏
-        com.oentap.ledger.core.util.InsetsUtils.setNavigationBarPadding(binding.layoutButton)
         binding.emptyView.setText(R.string.recycle_empty_tip)
         binding.emptyView.visibility = View.GONE
         updateButtons(emptySet())

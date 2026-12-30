@@ -25,7 +25,7 @@ class RecycleTypeActivity : XxSettingActivity() {
     }
 
     override fun initView(savedInstanceState: Bundle?) {
-        toolbar.title = getString(R.string.menu_recycle)
+        pageTitle = getString(R.string.menu_recycle)
 
         binding.layoutBook.setOnClickListener { RecycleForBookActivity.start(this) }
         binding.layoutAccount.setOnClickListener { RecycleForAccountActivity.start(this) }

@@ -13,7 +13,7 @@ class MiuiWidgetDataSettingActivity2 : MiuiWidgetDataSettingActivity() {
 
     override fun initView(savedInstanceState: Bundle?) {
         super.initView(savedInstanceState)
-        toolbar.title = getString(R.string.setting_miui_widget_title)
+        pageTitle = getString(R.string.setting_miui_widget_title)
         binding.tvType3.visibility = View.VISIBLE
         binding.tvBookTip.visibility = View.VISIBLE
     }

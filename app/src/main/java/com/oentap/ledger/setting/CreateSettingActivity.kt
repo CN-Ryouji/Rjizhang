@@ -25,24 +25,18 @@ class CreateSettingActivity : XxSettingActivity() {
     }
 
     override fun initView(savedInstanceState: Bundle?) {
-        toolbar.title = getString(R.string.setting_create_title)
+        pageTitle = getString(R.string.setting_create_title)
 
-        updateLongClickText()
-        binding.layoutLongClick.setOnClickListener {
-            // 原版 d.k：直接列出 setting_long_click，选中即保存索引（-1 表示未设置）
-            SettingNav.listArray(this, R.array.setting_long_click) { which ->
-                settings.longClickAction = which
-                updateLongClickText()
-            }
+        // 已有配置以 -1 表示未设置，0 和 1 分别为语音、模板。
+        val actions = resources.getStringArray(R.array.setting_long_click)
+        val action = settings.longClickAction.takeIf { it in actions.indices } ?: -1
+        binding.layoutLongClick.bindChoice(listOf(getString(R.string.no_set)) + actions, action + 1) { which ->
+            settings.longClickAction = which - 1
         }
 
-        val fabNames = resources.getStringArray(R.array.fab_position)
-        binding.layoutFabPosition.setText(fabNames[settings.fabPosition.coerceIn(0, fabNames.size - 1)])
-        binding.layoutFabPosition.setOnClickListener {
-            SettingNav.listArray(this, R.array.fab_position) { which ->
-                settings.fabPosition = which
-                binding.layoutFabPosition.setText(fabNames[which])
-            }
+        val fabNames = resources.getStringArray(R.array.fab_position).toList()
+        binding.layoutFabPosition.bindChoice(fabNames, settings.fabPosition) { which ->
+            settings.fabPosition = which
         }
 
         binding.tvDetailCreate.setOnClickListener {
@@ -64,15 +58,5 @@ class CreateSettingActivity : XxSettingActivity() {
         binding.layoutRemark.setOnCheckedChangeListener { _, checked ->
             settings.voiceRemark = checked
         }
-    }
-
-    private fun updateLongClickText() {
-        val action = settings.longClickAction
-        if (action < 0) {
-            binding.layoutLongClick.setText(R.string.no_set)
-            return
-        }
-        val names = resources.getStringArray(R.array.setting_long_click)
-        binding.layoutLongClick.setText(names[action.coerceIn(0, names.size - 1)])
     }
 }

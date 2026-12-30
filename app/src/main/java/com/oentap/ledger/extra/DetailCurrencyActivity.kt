@@ -49,7 +49,7 @@ class DetailCurrencyActivity : XxSettingActivity() {
 
     override fun initView(savedInstanceState: Bundle?) {
         readExtras()
-        toolbar.title = getString(R.string.currency_detail)
+        pageTitle = getString(R.string.currency_detail)
 
         binding.layoutCurrencyAmount.setOnClickListener {
             inputAmount(R.string.currency_detail_currency_amount, currencyAmount) {

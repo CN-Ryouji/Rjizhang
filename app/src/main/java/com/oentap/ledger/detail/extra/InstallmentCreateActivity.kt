@@ -422,9 +422,9 @@ class InstallmentCreateActivity : XxSettingActivity() {
             return
         }
         if (cycle.addCount > cycle.executeCount) cycle.addCount = cycle.executeCount
-        cycle.handleFeeInLimit = binding.switchInclude.getSwitch().isChecked
+        cycle.handleFeeInLimit = binding.switchInclude.isChecked
         if (!repay) {
-            cycle.notIncludeSum = !binding.switchIncludeAll.getSwitch().isChecked
+            cycle.notIncludeSum = !binding.switchIncludeAll.isChecked
         } else {
             cycle.notIncludeSum = false
         }

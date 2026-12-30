@@ -11,7 +11,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.oentap.ledger.R
-import com.oentap.ledger.core.base.XxActivity
+import com.oentap.ledger.core.base.GlassViewActivity
 import com.oentap.ledger.core.util.AmountUtils
 import com.oentap.ledger.data.AppDatabase
 import com.oentap.ledger.data.entity.DetailEntity
@@ -30,7 +30,7 @@ import kotlinx.coroutines.launch
  * - [saveDb] = true 时每次变更立即写库（主明细 refundAmount + 退款子明细）并重算余额；
  * - 返回时把最新的退款列表回传给调用方（[EXTRA_RESULT]）。
  */
-class DetailRefundListActivity : XxActivity() {
+class DetailRefundListActivity : GlassViewActivity() {
 
     private lateinit var binding: DetailRefundListActivityBinding
     private lateinit var db: AppDatabase
@@ -85,9 +85,6 @@ class DetailRefundListActivity : XxActivity() {
 
         lifecycleScope.launch { loadData() }
     }
-
-    override fun getAppBarLiftTargetView(view: View?): View? =
-        if (::binding.isInitialized) binding.rvList else view
 
     override fun onBackPressedCompat(): Boolean {
         val data = Intent()

@@ -94,4 +94,6 @@
     <color name="type_7">#ff404a33</color>
     <color name="type_8">#ff1f4e4b</color>
     <color name="type_9">#ff284777</color>
+    <color name="settings_card">#242424</color>
+    <color name="settings_heading">#A1A7BD</color>
 </resources>

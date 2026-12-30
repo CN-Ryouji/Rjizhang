@@ -7,7 +7,7 @@ import android.os.Bundle
 import android.widget.Toast
 import androidx.lifecycle.lifecycleScope
 import com.oentap.ledger.R
-import com.oentap.ledger.core.base.XxActivity
+import com.oentap.ledger.core.base.GlassViewActivity
 import com.oentap.ledger.data.AppDatabase
 import com.oentap.ledger.databinding.AccountTypeCreateActivityBinding
 import kotlinx.coroutines.launch
@@ -18,7 +18,7 @@ import kotlinx.coroutines.launch
  * 数据落在 AppConfigEntity（见 [ExtraAccountTypes]），id 从 100 起，
  * 供 [AccountTypeSelectActivity] 之类的入口列举；名称不能与内置类型或已有自定义类型重复。
  */
-class AccountTypeCreateActivity : XxActivity() {
+class AccountTypeCreateActivity : GlassViewActivity() {
 
     private lateinit var binding: AccountTypeCreateActivityBinding
     private var editId = 0L
@@ -32,7 +32,7 @@ class AccountTypeCreateActivity : XxActivity() {
 
     override fun initView(savedInstanceState: Bundle?) {
         editId = intent.getLongExtra(EXTRA_ID, 0L)
-        toolbar.title = getString(
+        pageTitle = getString(
             if (editId > 0L) R.string.account_type_custom2 else R.string.account_type_add_item
         )
         binding.btnSave.setOnClickListener { save() }

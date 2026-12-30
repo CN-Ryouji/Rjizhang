@@ -6,13 +6,12 @@ import android.content.Intent
 import android.content.res.ColorStateList
 import android.os.Bundle
 import android.view.LayoutInflater
-import android.view.View
 import android.view.ViewGroup
 import androidx.fragment.app.Fragment
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.oentap.ledger.R
-import com.oentap.ledger.core.base.XxActivity
+import com.oentap.ledger.core.base.GlassViewActivity
 import com.oentap.ledger.core.widget.WidgetUtils
 import com.oentap.ledger.databinding.DetailIconListGroupItemBinding
 import com.oentap.ledger.databinding.DetailIconListItemBinding
@@ -30,7 +29,7 @@ import com.oentap.ledger.misc.PhotoPickHelper
  * 「从相册选择」入口（tv_photo）走 [PhotoPickHelper] 裁剪后以 200×200 方形图标写库
  * （与分类/商家/角色/账户的图标入口同一口径，见 misc/PhotoPickHelper.squareIcon）。
  */
-class TypeIconActivity : XxActivity() {
+class TypeIconActivity : GlassViewActivity() {
 
     private lateinit var binding: DetailTypeIconActivityBinding
     private lateinit var adapter: IconAdapter
@@ -38,15 +37,13 @@ class TypeIconActivity : XxActivity() {
     private var selectedKey: String? = null
     private lateinit var photoPicker: PhotoPickHelper
 
-    override fun getAppBarLiftTargetView(view: View?): View? = binding.rvList
-
     override fun initContentView() {
         binding = DetailTypeIconActivityBinding.inflate(layoutInflater)
         setContentView(binding.root)
     }
 
     override fun initView(savedInstanceState: Bundle?) {
-        toolbar.title = getString(R.string.budget_create_icon)
+        pageTitle = getString(R.string.budget_create_icon)
         selectedKey = intent.getStringExtra(EXTRA_SELECTED)
 
         val rows = buildRows()

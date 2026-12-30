@@ -44,7 +44,7 @@ class CreditManageFeeActivity : XxSettingActivity() {
 
     override fun initView(savedInstanceState: Bundle?) {
         accountId = intent.getLongExtra(EXTRA_ID, -1L)
-        toolbar.title = getString(R.string.credit_fee_label)
+        pageTitle = getString(R.string.credit_fee_label)
 
         binding.ckbOpen.setOnCheckedChangeListener { _, checked ->
             binding.layoutSetting.visibility = if (checked) View.VISIBLE else View.GONE
@@ -168,7 +168,7 @@ class CreditManageFeeActivity : XxSettingActivity() {
 
     private fun save() {
         lifecycleScope.launch {
-            if (binding.ckbOpen.getSwitch().isChecked) {
+            if (binding.ckbOpen.isChecked) {
                 ExtraCreditFeeStore.save(database, accountId, entity)
             } else {
                 ExtraCreditFeeStore.delete(database, accountId)

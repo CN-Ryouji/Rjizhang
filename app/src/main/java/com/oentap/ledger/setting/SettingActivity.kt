@@ -5,10 +5,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.colorResource
 import com.oentap.ledger.R
 import com.oentap.ledger.ui.MenuGlyph
 import androidx.compose.ui.unit.dp
@@ -22,18 +21,24 @@ import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 
 class SettingActivity : GlassPage() {
+    private val settings by lazy { Settings.get(this) }
+    private var mode by mutableIntStateOf(Settings.THEME_FOLLOW_SYSTEM)
+
+    override fun onResume() {
+        super.onResume()
+        mode = settings.themeMode.coerceIn(Settings.THEME_FOLLOW_SYSTEM, Settings.THEME_DARK)
+    }
+
     private fun open(activity: Class<*>) = startActivity(Intent(this, activity))
 
     @Composable
     override fun Content() {
-        val settings = Settings.get(this)
-        var mode by remember { mutableIntStateOf(settings.themeMode.coerceIn(0, 2)) }
         val group = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp)
-        val blue = Color(0xFF2975F4)
-        val iris = Color(0xFF7764DF)
-        val teal = Color(0xFF0DA38B)
-        val coral = Color(0xFFEB704F)
-        val slate = Color(0xFF607493)
+        val blue = colorResource(R.color.settings_blue)
+        val iris = colorResource(R.color.settings_iris)
+        val teal = colorResource(R.color.settings_teal)
+        val coral = colorResource(R.color.settings_coral)
+        val slate = colorResource(R.color.settings_slate)
         Page("设置") { backdrop ->
             item {
                 Card(Modifier.padding(12.dp)) {

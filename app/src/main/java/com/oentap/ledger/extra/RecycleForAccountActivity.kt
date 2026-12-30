@@ -6,14 +6,13 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.view.LayoutInflater
-import android.view.View
 import android.view.ViewGroup
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.oentap.ledger.R
 import com.oentap.ledger.account.AccountTypes
-import com.oentap.ledger.core.base.XxActivity
+import com.oentap.ledger.core.base.GlassViewActivity
 import com.oentap.ledger.databinding.RecycleAccountListItemBinding
 import com.oentap.ledger.databinding.RecycleListActivityBinding
 import kotlinx.coroutines.Dispatchers
@@ -26,12 +25,10 @@ import kotlinx.coroutines.withContext
  * 数据源：account 里 isDelete=1 且 deleteState != 2 的记录（见 [ExtraRaw]）。
  * 行布局 recycle_account_list_item.xml：名称 + 备注 + 类型。
  */
-class RecycleForAccountActivity : XxActivity() {
+class RecycleForAccountActivity : GlassViewActivity() {
 
     private lateinit var binding: RecycleListActivityBinding
     private lateinit var adapter: AccountAdapter
-
-    override fun getAppBarLiftTargetView(view: View?): View? = binding.rvList
 
     override fun initContentView() {
         binding = RecycleListActivityBinding.inflate(layoutInflater)
@@ -39,7 +36,7 @@ class RecycleForAccountActivity : XxActivity() {
     }
 
     override fun initView(savedInstanceState: Bundle?) {
-        toolbar.title = getString(R.string.recycle_label_account)
+        pageTitle = getString(R.string.recycle_label_account)
         binding.emptyView.setText(R.string.recycle_empty_tip)
 
         adapter = AccountAdapter(this) { updateButtons() }

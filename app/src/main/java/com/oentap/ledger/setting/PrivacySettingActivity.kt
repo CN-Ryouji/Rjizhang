@@ -3,8 +3,6 @@ package com.oentap.ledger.setting
 import com.oentap.ledger.ui.showLedgerMessage
 import androidx.biometric.BiometricPrompt
 import android.os.Bundle
-import android.view.Menu
-import android.view.MenuItem
 import com.oentap.ledger.R
 import com.oentap.ledger.core.base.XxSettingActivity
 import com.oentap.ledger.databinding.LockConfigActivityBinding
@@ -32,7 +30,8 @@ class PrivacySettingActivity : XxSettingActivity() {
     }
 
     override fun initView(savedInstanceState: Bundle?) {
-        toolbar.title = getString(R.string.setting_lock)
+        pageTitle = getString(R.string.setting_lock)
+        helpAction = { HelpActivity.start(this, LOCK_HELP_URL) }
 
         binding.switchLockCanCreate.setCheckedWithoutAnim(LockStore.canCreateWhenLocked(this))
         binding.switchLockCanCreate.setOnCheckedChangeListener { _, checked ->
@@ -87,24 +86,11 @@ class PrivacySettingActivity : XxSettingActivity() {
     override fun onResume() {
         super.onResume()
         // 从手势设置/验证页返回后复核状态（原版 onResume 兜底）
-        if (::binding.isInitialized && binding.switchLock.getSwitch().isChecked && !LockStore.hasGesture(this)) {
+        if (::binding.isInitialized && binding.switchLock.isChecked && !LockStore.hasGesture(this)) {
             syncing = true
             binding.switchLock.setCheckedWithoutAnim(false)
             syncing = false
         }
-    }
-
-    override fun onCreateOptionsMenu(menu: Menu): Boolean {
-        menuInflater.inflate(R.menu.common_action_menu_info_circle, menu)
-        return true
-    }
-
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        if (item.itemId == R.id.action_info) {
-            HelpActivity.start(this, LOCK_HELP_URL)
-            return true
-        }
-        return super.onOptionsItemSelected(item)
     }
 
     private fun hasFingerprint(): Boolean = packageManager.hasSystemFeature(

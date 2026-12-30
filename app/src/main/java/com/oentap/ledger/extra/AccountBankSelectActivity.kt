@@ -3,8 +3,6 @@ package com.oentap.ledger.extra
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.view.Menu
-import androidx.appcompat.widget.SearchView
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -20,7 +18,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
@@ -29,43 +26,40 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.oentap.ledger.R
 import com.oentap.ledger.account.AccountEditActivity
-import com.oentap.ledger.core.base.XxActivity
-import com.oentap.ledger.ui.ledgerContent
+import com.oentap.ledger.data.entity.AccountEntity
+import com.oentap.ledger.manage.ManageActivity
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 添加账户时选择银行或网络账户，搜索词也可以直接作为自定义名称。 */
-class AccountBankSelectActivity : XxActivity() {
-    private lateinit var content: ComposeView
-    private var query by mutableStateOf("")
+class AccountBankSelectActivity : ManageActivity() {
     private var type = 0
     private var typeName = ""
     private var all: List<ExtraBankItem> = emptyList()
 
-    override fun initContentView() {
-        content = ComposeView(this)
-        setContentView(content)
-    }
-
-    override fun initView(savedInstanceState: Bundle?) {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
         type = intent.getIntExtra(EXTRA_TYPE, 0)
         val names = resources.getStringArray(R.array.account_type_name)
         typeName = names.getOrElse(type) { "" }
-        // 原版 AccountBankSelectActivity.initView：setActionBarTitle(account_create_title, typeName)
-        setActionBarTitle(getString(R.string.account_create_title, typeName))
-        toolbar.title = getString(R.string.account_create_title, typeName)
+        pageTitle = getString(R.string.account_create_title, typeName)
         all = ExtraBanks.listOf(type)
-        if (all.isEmpty()) {
-            finish()
-            return
+        if (all.isEmpty()) finish()
+    }
+
+    @Composable
+    override fun Content() {
+        if (all.isEmpty()) return
+        ManageContent(if (type == AccountEntity.TYPE_NET) typeName else "银行或机构") {
+            BankList()
         }
-        content.ledgerContent { BankList() }
     }
 
     @Composable
     private fun BankList() {
+        val query = keyword
         val state = rememberLazyListState()
         val sections = remember(query) {
             all.dropLast(1).filter { ExtraBanks.matches(it.name, query) }
@@ -82,11 +76,11 @@ class AccountBankSelectActivity : XxActivity() {
                 if (it is DragInteraction.Start) indexedLetter = null
             }
         }
-        Box(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
+        Box(Modifier.fillMaxSize()) {
             LazyColumn(
                 state = state,
-                modifier = Modifier.fillMaxSize().padding(end = if (indexed) 32.dp else 0.dp),
-                contentPadding = PaddingValues(start = 14.dp, end = 12.dp, bottom = 20.dp)
+                modifier = Modifier.fillMaxSize().padding(end = if (indexed) 44.dp else 0.dp),
+                contentPadding = PaddingValues(bottom = 16.dp)
             ) {
                 items(sections, key = { it.first?.toString() ?: "other" }) { (letter, banks) ->
                     if (indexed && letter != null) {
@@ -113,29 +107,12 @@ class AccountBankSelectActivity : XxActivity() {
 
     @Composable
     private fun BankRow(bank: ExtraBankItem) {
-        BasicComponent(title = bank.name, onClick = { select(bank) }, startAction = {
-            Image(painterResource(ExtraAccountIcons.bankDrawable(type, bank.id)), null,
-                Modifier.padding(end = 6.dp).size(30.dp))
-        }, insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp))
-    }
-
-    override fun onCreateOptionsMenu(menu: Menu): Boolean {
-        menuInflater.inflate(R.menu.common_action_menu_search_view, menu)
-        val view = menu.findItem(R.id.action_search)?.actionView as? SearchView ?: return true
-        view.queryHint = getString(R.string.action_search)
-        view.setOnQueryTextListener(object : SearchView.OnQueryTextListener {
-            override fun onQueryTextSubmit(query: String?): Boolean = false
-            override fun onQueryTextChange(newText: String?): Boolean {
-                query = newText?.trim().orEmpty()
-                return true
-            }
-        })
-        return true
+        BankPickerRow(bank.name, ExtraAccountIcons.bankDrawable(type, bank.id)) { select(bank) }
     }
 
     private fun select(item: ExtraBankItem) {
         val custom = item.id == all.last().id
-        val name = if (custom) query else item.name
+        val name = if (custom) keyword else item.name
         val iconRes = if (custom) ExtraAccountIcons.defaultOfType(type)
         else ExtraAccountIcons.bankDrawable(type, item.id)
         AccountEditActivity.start(this, type, iconRes, name, typeName)
@@ -152,6 +129,13 @@ class AccountBankSelectActivity : XxActivity() {
             context.startActivity(create(context, type))
         }
     }
+}
+
+@Composable
+internal fun BankPickerRow(name: String, iconRes: Int, onClick: () -> Unit) {
+    BasicComponent(title = name, onClick = onClick, startAction = {
+        Image(painterResource(iconRes), null, Modifier.padding(end = 6.dp).size(30.dp))
+    }, insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp))
 }
 
 @Composable

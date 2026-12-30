@@ -3,44 +3,32 @@ package com.oentap.ledger.budget
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.view.Menu
-import android.view.MenuItem
 import android.view.View
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentManager
-import com.oentap.ledger.ui.LedgerSegments
-import com.oentap.ledger.ui.ledgerContent
 import androidx.fragment.app.FragmentPagerAdapter
 import androidx.lifecycle.lifecycleScope
 import androidx.viewpager.widget.ViewPager
 import com.oentap.ledger.R
-import com.oentap.ledger.core.base.BaseActivity
+import com.oentap.ledger.core.base.GlassViewActivity
 import com.oentap.ledger.data.AppDatabase
 import com.oentap.ledger.data.entity.AppConfigEntity
 import com.oentap.ledger.databinding.BudgetActivityBinding
 import com.oentap.ledger.extra.HelpActivity
+import com.oentap.ledger.ui.LedgerAction
+import com.oentap.ledger.ui.LedgerSegments
+import com.oentap.ledger.ui.ledgerContent
+import com.oentap.ledger.ui.showLedgerActions
 import kotlinx.coroutines.launch
 
-/**
- * 预算首页（原版 main/budget/BudgetActivity，AndroidManifest label=budget_label_home「预算与目标」）。
- *
- * 布局：res/layout/budget_activity.xml（AppBar + LedgerSegments + ViewPager + FAB）。
- * 三个 Tab：支出预算 / 收入目标 / 结余目标（detailType 0/1/2），内容见 [BudgetFragment]。
- *
- * 菜单 activity_menu_budget：info → 帮助页 common/14.html；「隐藏项」→ 同页 showHide=true
- * （隐藏项模式下不显示菜单、标题为 budget_show_hide、隐藏 FAB）。
- * Tab 索引持久化键 budget_tab_index（原版 BudgetViewModel.KEY_TAB）。
- */
-class BudgetActivity : BaseActivity() {
+/** 支出预算、收入目标和结余目标共用 [BudgetFragment]，隐藏项模式独立于首页的分页记录。 */
+class BudgetActivity : GlassViewActivity() {
 
     private lateinit var binding: BudgetActivityBinding
-    private lateinit var pagerAdapter: BudgetPagerAdapter
-
     private var showHide: Boolean = false
-    private var requestTab: Int = TAB_NONE
 
     /** 上次 Tab 恢复完成前不写回，避免 ViewPager 初始化时的 onPageSelected(0) 覆盖已保存值。 */
     private var tabRestored: Boolean = false
@@ -51,20 +39,18 @@ class BudgetActivity : BaseActivity() {
     }
 
     override fun initView(savedInstanceState: Bundle?) {
-        setupToolbar(binding.toolbar)
-        com.oentap.ledger.core.util.InsetsUtils.setNavigationBarMargin(
-            binding.fab, resources.getDimensionPixelSize(R.dimen.fab_margin)
-        )
         showHide = intent.getBooleanExtra(EXTRA_SHOW_HIDE, false)
-        requestTab = intent.getIntExtra(EXTRA_TAB, TAB_NONE)
+        pageTitle = getString(if (showHide) R.string.budget_show_hide else R.string.budget_label_home)
+        val requestTab = savedInstanceState?.getInt(KEY_TAB, TAB_NONE) ?: intent.getIntExtra(EXTRA_TAB, TAB_NONE)
 
-        pagerAdapter = BudgetPagerAdapter(supportFragmentManager)
+        val pagerAdapter = BudgetPagerAdapter(supportFragmentManager)
         binding.viewpager.adapter = pagerAdapter
         binding.viewpager.offscreenPageLimit = 3
         val selected = mutableIntStateOf(binding.viewpager.currentItem)
         val labels = List(pagerAdapter.count) { pagerAdapter.getPageTitle(it).toString() }
         binding.tabs.ledgerContent {
-            LedgerSegments(labels, selected.intValue, Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            LedgerSegments(labels, selected.intValue, Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                icons = listOf(R.drawable.ot_expense, R.drawable.ot_income, R.drawable.ot_wallet),
                 onSelect = ::selectTab)
         }
         binding.viewpager.addOnPageChangeListener(object : ViewPager.SimpleOnPageChangeListener() {
@@ -75,40 +61,35 @@ class BudgetActivity : BaseActivity() {
         })
 
         if (showHide) {
-            setActionBarTitle(getString(R.string.budget_show_hide))
             binding.fab.visibility = View.GONE
-            selectTab(0)
+            selectTab(requestTab)
+            return
+        }
+        topActions = {
+            PageAction(R.drawable.ot_more, getString(R.string.detail_option_more), ::showMoreMenu)
+        }
+        helpAction = { HelpActivity.start(this, "file:///android_asset/support/common/14.html") }
+        binding.fab.setOnClickListener {
+            BudgetEditActivity.startCreate(this, currentDetailType())
+        }
+        if (requestTab >= 0) {
+            selectTab(requestTab)
+            tabRestored = true
         } else {
-            setActionBarTitle(getString(R.string.budget_label_home))
-            binding.fab.setOnClickListener {
-                BudgetEditActivity.startCreate(this, currentDetailType())
-            }
-            if (requestTab >= 0) {
-                selectTab(requestTab)
-                tabRestored = true
-            } else {
-                restoreTabIndex()
-            }
+            restoreTabIndex()
         }
     }
 
-    override fun onCreateOptionsMenu(menu: Menu): Boolean {
-        if (showHide) return true
-        menuInflater.inflate(R.menu.activity_menu_budget, menu)
-        return true
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putInt(KEY_TAB, currentDetailType())
+        super.onSaveInstanceState(outState)
     }
 
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        if (item.itemId == R.id.action_show_hidden) {
-            start(this, 0, true)
-            return true
+    private fun showMoreMenu() {
+        val hidden = LedgerAction(getString(R.string.budget_show_hide), R.drawable.ot_eye_off) {
+            start(this, currentDetailType(), showHide = true)
         }
-        if (item.itemId == R.id.action_info) {
-            // 原版 BudgetActivity：action_info → 帮助页 common/14.html
-            HelpActivity.start(this, "file:///android_asset/support/common/14.html")
-            return true
-        }
-        return super.onOptionsItemSelected(item)
+        showLedgerActions(getString(R.string.detail_option_more), listOf(hidden))
     }
 
     /** 当前 Tab 对应的 detailType（0 支出 / 1 收入 / 2 结余）。 */

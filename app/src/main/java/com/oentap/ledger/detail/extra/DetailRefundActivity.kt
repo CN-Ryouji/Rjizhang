@@ -7,7 +7,7 @@ import android.os.Bundle
 import android.view.View
 import androidx.lifecycle.lifecycleScope
 import com.oentap.ledger.R
-import com.oentap.ledger.core.base.XxActivity
+import com.oentap.ledger.core.base.GlassViewActivity
 import com.oentap.ledger.data.AppDatabase
 import com.oentap.ledger.data.entity.AccountEntity
 import com.oentap.ledger.data.entity.DetailEntity
@@ -33,7 +33,8 @@ import kotlinx.coroutines.launch
  * - 会员额度校验因本工程无会员体系不实现；「锁定退款账户」记忆键沿用原版
  *   （refund_account_speeding / refund_account_income）。
  */
-class DetailRefundActivity : XxActivity() {
+class DetailRefundActivity : GlassViewActivity() {
+    override val expandableTitle = false
 
     private lateinit var binding: DetailRefundActivityBinding
     private lateinit var db: AppDatabase

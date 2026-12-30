@@ -4,8 +4,6 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.view.Menu
-import android.view.MenuItem
 import com.oentap.ledger.R
 import com.oentap.ledger.core.base.XxSettingActivity
 import com.oentap.ledger.databinding.AutoCustomPkgActivityBinding
@@ -28,6 +26,7 @@ class AutoCustomPkgActivity : XxSettingActivity() {
     override fun initView(savedInstanceState: Bundle?) {
         val titleRes = intent.getIntExtra(EXTRA_TITLE, R.string.auto_config_wx_pkg)
         setActionBarTitle(titleRes)
+        topActions = { PageAction(R.drawable.ot_check, getString(R.string.action_save), ::save) }
         val exist = intent.getStringArrayListExtra(EXTRA_LIST)
         if (!exist.isNullOrEmpty()) {
             binding.edt.setText(exist.joinToString("\n"))
@@ -37,19 +36,6 @@ class AutoCustomPkgActivity : XxSettingActivity() {
         binding.tvTip.setOnClickListener {
             HelpActivity.start(this, "file:///android_asset/support/auto/18.html")
         }
-    }
-
-    override fun onCreateOptionsMenu(menu: Menu): Boolean {
-        menuInflater.inflate(R.menu.common_action_menu_save, menu)
-        return true
-    }
-
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        if (item.itemId == R.id.action_save) {
-            save()
-            return true
-        }
-        return super.onOptionsItemSelected(item)
     }
 
     private fun save() {

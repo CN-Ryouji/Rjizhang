@@ -8,13 +8,17 @@ import android.view.View
 import android.widget.Toast
 import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.lifecycleScope
-import com.google.android.material.tabs.TabLayout
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import com.oentap.ledger.main.entry.EntryModeTabs
+import com.oentap.ledger.ui.FormButtons
+import com.oentap.ledger.ui.ledgerContent
 import com.oentap.ledger.R
 import com.oentap.ledger.budget.SimpleDialogs
 import com.oentap.ledger.core.Settings
-import com.oentap.ledger.core.base.BaseActivity
+import com.oentap.ledger.core.base.GlassViewActivity
 import com.oentap.ledger.core.util.AmountUtils
-import com.oentap.ledger.core.util.InsetsUtils
 import com.oentap.ledger.data.AppDatabase
 import com.oentap.ledger.data.entity.AccountEntity
 import com.oentap.ledger.data.entity.CurrencyEntity
@@ -38,7 +42,7 @@ import kotlinx.coroutines.launch
  * - 类别、账户、标签、角色、商家都用单选/多选弹窗（原本是单独的 BottomSheet 选择器）；
  * - 模板存进 AppConfigEntity 的 JSON（[SchemeStore]），不动 Room 结构。
  */
-class DetailTemplateCreateActivity : BaseActivity() {
+class DetailTemplateCreateActivity : GlassViewActivity() {
 
     private lateinit var binding: DetailTemplateCreateActivityBinding
 
@@ -50,6 +54,7 @@ class DetailTemplateCreateActivity : BaseActivity() {
     /** 从某笔明细生成模板（原版 init3） */
     private var fromDetailId: Long = 0L
 
+    private var selectedType by mutableIntStateOf(0)
     private var loaded = false
 
     /** render() 期间屏蔽开关监听，避免程序化赋值写回 model。 */
@@ -70,19 +75,15 @@ class DetailTemplateCreateActivity : BaseActivity() {
     }
 
     override fun initView(savedInstanceState: Bundle?) {
-        setupToolbar(binding.toolbar)
-        binding.toolbar.setNavigationOnClickListener { finish() }
-        InsetsUtils.setNavigationBarPadding(binding.bottomBar)
-
         schemeId = intent.getLongExtra(EXTRA_SCHEME_ID, 0L)
         fromDetailId = intent.getLongExtra(EXTRA_DETAIL_ID, 0L)
 
         setActionBarTitle(
             if (schemeId > 0L) R.string.template_edit_title else R.string.template_add_title
         )
-        binding.btnDelete.visibility = if (schemeId > 0L) View.VISIBLE else View.GONE
-        binding.btnSave.setOnClickListener { save() }
-        binding.btnDelete.setOnClickListener { confirmDelete() }
+        bottomActions = {
+            FormButtons(getString(R.string.action_save), delete = if (schemeId > 0L) ::confirmDelete else null, save = ::save)
+        }
         binding.edtName.doAfterTextChanged { editable -> model.name = editable?.toString().orEmpty() }
 
         setupTabs()
@@ -91,16 +92,11 @@ class DetailTemplateCreateActivity : BaseActivity() {
     }
 
     private fun setupTabs() {
-        binding.tab.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
-            override fun onTabSelected(tab: TabLayout.Tab) {
-                if (rendering || !loaded) return
-                onDetailTypeChanged(tab.position)
+        binding.tab.ledgerContent {
+            EntryModeTabs(selectedType) { type ->
+                if (loaded && !rendering) onDetailTypeChanged(type)
             }
-
-            override fun onTabUnselected(tab: TabLayout.Tab) = Unit
-
-            override fun onTabReselected(tab: TabLayout.Tab) = Unit
-        })
+        }
     }
 
     private fun setupClicks() {
@@ -164,7 +160,7 @@ class DetailTemplateCreateActivity : BaseActivity() {
                 binding.edtName.setText(model.name)
                 binding.edtName.setSelection(binding.edtName.length())
             }
-            binding.tab.getTabAt(model.detailType)?.select()
+            selectedType = model.detailType
             rendering = false
 
             loaded = true
@@ -175,6 +171,7 @@ class DetailTemplateCreateActivity : BaseActivity() {
     /** 切换记账类型（原版 DetailTemplateCreateViewModel.initEntity）。 */
     private fun onDetailTypeChanged(type: Int) {
         if (model.detailType == type) return
+        selectedType = type
         model.detailType = type
         model.typeId = 0L
         model.itemTypeId = 0L

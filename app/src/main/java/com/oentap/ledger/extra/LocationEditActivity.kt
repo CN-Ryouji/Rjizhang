@@ -31,7 +31,7 @@ class LocationEditActivity : XxSettingActivity() {
     }
 
     override fun initView(savedInstanceState: Bundle?) {
-        toolbar.title = getString(R.string.detail_location_edit)
+        pageTitle = getString(R.string.detail_location_edit)
         locationId = intent.getLongExtra(EXTRA_LOCATION_ID, -1L)
 
         binding.btnSave.setOnClickListener { save() }

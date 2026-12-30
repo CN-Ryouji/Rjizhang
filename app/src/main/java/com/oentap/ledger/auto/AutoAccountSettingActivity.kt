@@ -7,7 +7,7 @@ import android.os.Bundle
 import androidx.lifecycle.lifecycleScope
 import com.oentap.ledger.R
 import com.oentap.ledger.auto.data.AutoSettings
-import com.oentap.ledger.core.base.XxActivity
+import com.oentap.ledger.core.base.GlassViewActivity
 import com.oentap.ledger.data.AppDatabase
 import com.oentap.ledger.databinding.SettingAutoAccountActivityBinding
 import kotlinx.coroutines.launch
@@ -18,7 +18,7 @@ import kotlinx.coroutines.launch
  * 原版把默认账户存在 AccountBookEntity.defaultAccount（按账本）；新工程账本实体没有该字段，
  * 这里改为全局默认账户，存在 AutoSettings 里（识别不到账户时兜底）。
  */
-class AutoAccountSettingActivity : XxActivity() {
+class AutoAccountSettingActivity : GlassViewActivity() {
 
     private lateinit var binding: SettingAutoAccountActivityBinding
     private val settings by lazy { AutoSettings.get(this) }
@@ -29,7 +29,7 @@ class AutoAccountSettingActivity : XxActivity() {
     }
 
     override fun initView(savedInstanceState: Bundle?) {
-        toolbar.title = getString(R.string.auto_account_setting)
+        pageTitle = getString(R.string.auto_account_setting)
         binding.tvAccount.setOnClickListener { pickAccount() }
         binding.tvClear.setOnClickListener {
             settings.defaultAccountId = 0L

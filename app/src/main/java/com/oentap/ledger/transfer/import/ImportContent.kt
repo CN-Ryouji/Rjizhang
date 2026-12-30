@@ -1,16 +1,19 @@
 package com.oentap.ledger.transfer.import
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -18,6 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.oentap.ledger.R
+import com.oentap.ledger.ui.MenuGlyph
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
@@ -47,7 +51,7 @@ internal fun ImportContent(
 ) {
     val colors = MiuixTheme.colorScheme
     val isBackup = source == ImportSource.LCH
-    val group = Modifier.padding(horizontal = 14.dp).fillMaxWidth()
+    val group = Modifier.padding(horizontal = 12.dp).fillMaxWidth()
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 28.dp)) {
         item {
             SmallTitle("账单来源")
@@ -100,17 +104,22 @@ private fun SourceRow(source: ImportSource, selected: Boolean, enabled: Boolean,
         ImportSource.OTHER -> R.drawable.ot_book to Color(0xFFF08B32)
         ImportSource.CUSTOM -> R.drawable.ot_template to Color(0xFF8F6ADE)
     }
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-        .background(if (selected) colors.primary.copy(alpha = 0.10f) else Color.Transparent)
+    val accent = colorResource(R.color.md_theme_primary)
+    val shape = RoundedCornerShape(13.dp)
+    val highlight = if (selected) Modifier.background(accent.copy(alpha = .15f))
+        .border(1.5.dp, accent, shape) else Modifier
+    Row(Modifier.fillMaxWidth().clip(shape).then(highlight)
         .selectable(selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
         .padding(horizontal = 12.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.size(33.dp).background(tint, RoundedCornerShape(11.dp)), Alignment.Center) {
-            Icon(painterResource(icon), null, Modifier.size(21.dp), tint = Color.White)
-        }
+        MenuGlyph(icon, tint)
         Text(stringResource(source.titleRes), Modifier.weight(1f), fontSize = 16.sp,
-            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-            color = if (selected) colors.primary else colors.onSurface)
-        if (selected) Icon(painterResource(R.drawable.ot_check), null, Modifier.size(24.dp), tint = colors.primary)
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = colors.onSurface)
+        if (selected) {
+            Icon(painterResource(R.drawable.ot_check), null,
+                Modifier.size(23.dp).background(accent, CircleShape).padding(3.dp),
+                tint = colorResource(R.color.md_theme_onPrimary))
+        }
     }
 }

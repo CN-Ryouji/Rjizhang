@@ -122,13 +122,13 @@ abstract class BaseActivity : AppCompatActivity() {
 
     // ---------------- ActionBar 工具 ----------------
 
-    protected fun setActionBarTitle(title: CharSequence?) {
+    protected open fun setActionBarTitle(title: CharSequence?) {
         supportActionBar?.title = title
     }
 
     protected fun setActionBarTitle(resId: Int) = setActionBarTitle(getString(resId))
 
-    protected fun setActionBarSubtitle(subtitle: CharSequence?) {
+    protected open fun setActionBarSubtitle(subtitle: CharSequence?) {
         supportActionBar?.subtitle = subtitle
     }
 

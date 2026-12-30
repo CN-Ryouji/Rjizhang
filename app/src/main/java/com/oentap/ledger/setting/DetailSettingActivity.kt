@@ -12,6 +12,7 @@ import com.oentap.ledger.core.base.XxSettingActivity
 import com.oentap.ledger.databinding.SettingCreateActivityBinding
 import com.oentap.ledger.extra.HelpActivity
 import com.oentap.ledger.extra.RemarkSettingActivity
+import com.oentap.ledger.ui.chooseOne
 
 /**
  * 偏好设置（原版 com.cxincx.xxjz.setting.DetailCreateSettingActivity，布局 setting_create_activity.xml）。
@@ -35,7 +36,7 @@ class DetailSettingActivity : XxSettingActivity() {
     }
 
     override fun initView(savedInstanceState: Bundle?) {
-        toolbar.title = getString(R.string.setting_create_title2)
+        pageTitle = getString(R.string.setting_create_title2)
         fromDetailCreate = intent.getBooleanExtra(EXTRA_FROM_DETAIL_CREATE, false)
 
         setupCreateSection()
@@ -50,27 +51,22 @@ class DetailSettingActivity : XxSettingActivity() {
 
     private fun setupCreateSection() {
         // 原版 strArr = {支出, 收入, 转账, 借贷}
-        val tabNames = arrayOf(
+        val tabNames = listOf(
             getString(R.string.speeding),
             getString(R.string.income),
             getString(R.string.transfer),
             getString(R.string.borrow)
         )
-        binding.layoutDefaultTab.setText(tabNames[settings.defaultTab.coerceIn(0, tabNames.size - 1)])
-        binding.layoutDefaultTab.setOnClickListener {
-            // 原版 d0 case 1 -> dialog.d.l：无标题条目列表
-            SettingNav.list(this, null, tabNames) { which ->
-                settings.defaultTab = which
-                binding.layoutDefaultTab.setText(tabNames[which])
-                changed = true
-            }
+        binding.layoutDefaultTab.bindChoice(tabNames, settings.defaultTab) { which ->
+            settings.defaultTab = which
+            changed = true
         }
 
-        val countNames = arrayOf("8", "12", "16")
+        val countNames = listOf("8", "12", "16")
         binding.layoutTypeCount.setText(settings.typeCount.toString())
         binding.layoutTypeCount.setOnClickListener {
-            // 原版 d0 case 2 -> dialog.d.l：无标题条目列表
-            SettingNav.list(this, null, countNames) { which ->
+            val current = countNames.indexOf(settings.typeCount.toString())
+            chooseOne(binding.layoutTypeCount.title, countNames, current) { which ->
                 settings.typeCount = countNames[which].toInt()
                 binding.layoutTypeCount.setText(countNames[which])
                 changed = true
@@ -133,15 +129,13 @@ class DetailSettingActivity : XxSettingActivity() {
     }
 
     private fun setupImageSection() {
-        updateImageQualityText()
-        binding.layoutImageQuality.setOnClickListener {
-            // 原版 d.l(image_quality_selector)：弹窗用长文案，行内用短文案
-            val selector = resources.getStringArray(R.array.image_quality_selector)
-            SettingNav.list(this, null, selector) { which ->
-                settings.imageQuality = which
-                updateImageQualityText()
-                changed = true
-            }
+        binding.layoutImageQuality.bindChoice(
+            resources.getStringArray(R.array.image_quality_selector).toList(),
+            settings.imageQuality,
+            labels = resources.getStringArray(R.array.image_quality).toList()
+        ) { which ->
+            settings.imageQuality = which
+            changed = true
         }
 
         // 原版 layoutImageDelete：从相册添加图片后自动删除原图（AppConfig image_auto_delete）
@@ -150,13 +144,6 @@ class DetailSettingActivity : XxSettingActivity() {
             settings.imageAutoDelete = checked
             changed = true
         }
-    }
-
-    private fun updateImageQualityText() {
-        val shortNames = resources.getStringArray(R.array.image_quality)
-        binding.layoutImageQuality.setText(
-            shortNames[settings.imageQuality.coerceIn(0, shortNames.size - 1)]
-        )
     }
 
     // ---------------- 键盘 ----------------
@@ -190,17 +177,12 @@ class DetailSettingActivity : XxSettingActivity() {
             changed = true
         }
 
-        val sizeNames = resources.getStringArray(R.array.setting_keyboard_large)
-        binding.tvKeyboardSize.setText(sizeNames[if (settings.keyboardLarge) 1 else 0])
-        binding.tvKeyboardSize.setOnClickListener { view ->
-            // 原版 d0 case 0 -> dialog.d.q：PopupMenu 贴在行上，不是对话框
-            SettingNav.popup(view, sizeNames, 5) { which ->
-                val large = which == 1
-                settings.keyboardLarge = large
-                settings.setFlag(FLAG_LARGE, large)
-                binding.tvKeyboardSize.setText(sizeNames[which])
-                changed = true
-            }
+        val sizeNames = resources.getStringArray(R.array.setting_keyboard_large).toList()
+        binding.tvKeyboardSize.bindChoice(sizeNames, if (settings.keyboardLarge) 1 else 0) { which ->
+            val large = which == 1
+            settings.keyboardLarge = large
+            settings.setFlag(FLAG_LARGE, large)
+            changed = true
         }
     }
 
@@ -233,7 +215,7 @@ class DetailSettingActivity : XxSettingActivity() {
             changed = true
         }
         // 原版 e0 case 2：提示图标打开帮助页 support/common/17.html
-        binding.layoutLocation.getTipView()?.setOnClickListener {
+        binding.layoutLocation.onTipClick = {
             HelpActivity.start(this, LOCATION_HELP_URL)
         }
     }

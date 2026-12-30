@@ -10,7 +10,7 @@ import android.view.View
 import androidx.lifecycle.lifecycleScope
 import com.oentap.ledger.R
 import com.oentap.ledger.core.Settings
-import com.oentap.ledger.core.base.XxActivity
+import com.oentap.ledger.core.base.GlassViewActivity
 import com.oentap.ledger.data.AppDatabase
 import com.oentap.ledger.data.entity.DetailEntity
 import com.oentap.ledger.data.repo.LedgerRepository
@@ -31,7 +31,7 @@ import java.util.Locale
  *
  * 已对齐：币种、转入账户、标签/角色/备注替换模式、退款子明细重排（见 docs/audit/detail.md §18）。
  */
-class DetailBatchEditActivity : XxActivity() {
+class DetailBatchEditActivity : GlassViewActivity() {
 
     private lateinit var binding: DetailBatchEditActivityBinding
     private lateinit var db: AppDatabase
@@ -89,10 +89,7 @@ class DetailBatchEditActivity : XxActivity() {
             finish()
             return
         }
-        setupToolbar(toolbar)
-        com.oentap.ledger.core.util.InsetsUtils.setNavigationBarPadding(binding.bottomBar)
-        toolbar.title = getString(R.string.batch_edit)
-        toolbar.setNavigationOnClickListener { finish() }
+        pageTitle = getString(R.string.batch_edit)
         val suffix = if (detailType == DetailEntity.TYPE_BORROW) getString(R.string.batch_info_borrow) else ""
         binding.tvTip.setText(getString(R.string.batch_info, ids.size, typeLabel()) + suffix)
 

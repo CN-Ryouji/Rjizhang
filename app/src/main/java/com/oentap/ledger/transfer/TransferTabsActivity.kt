@@ -8,26 +8,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.Fragment
-import androidx.viewpager.widget.ViewPager
-import com.oentap.ledger.ui.ledgerContent
-import top.yukonga.miuix.kmp.basic.TabRow
 import androidx.fragment.app.FragmentPagerAdapter
+import androidx.viewpager.widget.ViewPager
 import com.oentap.ledger.R
-import com.oentap.ledger.core.base.BaseActivity
-import com.oentap.ledger.core.util.InsetsUtils
+import com.oentap.ledger.core.base.GlassViewActivity
 import com.oentap.ledger.databinding.SettingBackupActivityBinding
 import com.oentap.ledger.extra.HelpActivity
+import com.oentap.ledger.ui.LedgerSegments
+import com.oentap.ledger.ui.ledgerContent
 
-/**
- * 「账单导入 / 账单导出」Tab 外壳（原版 `setting/export/ExportImportHomeActivity`，
- * 布局 setting_backup_activity.xml：toolbar + Miuix TabRow + ViewPager）。
- *
- * 与原版一致：
- * - Tab 顺序：账单导入（0）/ 账单导出（1）；
- * - 标题栏文案 = Manifest label menu_export「账单导入与导出」；
- * - 标题栏问号菜单打开内置帮助页 support/common/import.html（原版 HelpActivity.start）。
- */
-abstract class TransferTabsActivity : BaseActivity() {
+/** 分段栏跟随 ViewPager，手动切换和外部文件跳转共用同一个选中状态。 */
+abstract class TransferTabsActivity : GlassViewActivity() {
 
     protected lateinit var binding: SettingBackupActivityBinding
     private var selectedTab by mutableIntStateOf(0)
@@ -49,42 +40,32 @@ abstract class TransferTabsActivity : BaseActivity() {
     }
 
     override fun initView(savedInstanceState: Bundle?) {
-        setupToolbar(binding.toolbar)
-        setActionBarTitle(getString(pageTitleRes))
+        pageTitle = getString(pageTitleRes)
+        helpAction = { HelpActivity.start(this, HELP_URL) }
         val items = buildTabs()
+        val labels = items.map { it.title }
         binding.viewpager.adapter = TabPagerAdapter(items)
         binding.viewpager.offscreenPageLimit = items.size
-        binding.viewpager.setCurrentItem(
-            initialTabIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0)),
-            false
-        )
+        val initial = savedInstanceState?.getInt(STATE_TAB, initialTabIndex) ?: initialTabIndex
+        binding.viewpager.setCurrentItem(initial.coerceIn(items.indices), false)
         selectedTab = binding.viewpager.currentItem
         binding.viewpager.addOnPageChangeListener(object : ViewPager.SimpleOnPageChangeListener() {
             override fun onPageSelected(position: Int) { selectedTab = position }
         })
         binding.tabs.ledgerContent {
-            TabRow(
-                tabs = items.map { it.title },
-                selectedTabIndex = selectedTab,
-                onTabSelected = { binding.viewpager.setCurrentItem(it, true) },
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+            LedgerSegments(
+                tabs = labels,
+                selectedMode = selectedTab,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                icons = listOf(R.drawable.ot_income, R.drawable.ot_expense),
+                onSelect = { binding.viewpager.setCurrentItem(it, true) }
             )
-        }
-        InsetsUtils.setNavigationBarPadding(binding.viewpager)
-        binding.toolbar.inflateMenu(R.menu.common_action_menu_info_circle)
-        binding.toolbar.setOnMenuItemClickListener { item ->
-            if (item.itemId == R.id.action_info) {
-                openHelp()
-                true
-            } else {
-                false
-            }
         }
     }
 
-    /** 帮助文档：原版 onOptionsItemSelected 里的 import.html。 */
-    private fun openHelp() {
-        HelpActivity.start(this, HELP_URL)
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putInt(STATE_TAB, binding.viewpager.currentItem)
+        super.onSaveInstanceState(outState)
     }
 
     private inner class TabPagerAdapter(private val items: List<TabItem>) :
@@ -98,6 +79,8 @@ abstract class TransferTabsActivity : BaseActivity() {
     }
 
     companion object {
+        private const val STATE_TAB = "transfer.tab"
+
         /** 原版：file:///android_asset/support/common/import.html */
         const val HELP_URL = "file:///android_asset/support/common/import.html"
     }

@@ -6,13 +6,12 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.view.LayoutInflater
-import android.view.View
 import android.view.ViewGroup
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.oentap.ledger.R
-import com.oentap.ledger.core.base.XxActivity
+import com.oentap.ledger.core.base.GlassViewActivity
 import com.oentap.ledger.databinding.RecycleBookListItemBinding
 import com.oentap.ledger.databinding.RecycleListActivityBinding
 import kotlinx.coroutines.Dispatchers
@@ -25,12 +24,10 @@ import kotlinx.coroutines.withContext
  * 数据源：account_book 里 isDelete=1 的记录（见 [ExtraRaw]）。
  * 操作：多选后「还原数据」/「彻底删除」，文案沿用原版的 recycle_rollback / recycle_delete 系列。
  */
-class RecycleForBookActivity : XxActivity() {
+class RecycleForBookActivity : GlassViewActivity() {
 
     private lateinit var binding: RecycleListActivityBinding
     private lateinit var adapter: BookAdapter
-
-    override fun getAppBarLiftTargetView(view: View?): View? = binding.rvList
 
     override fun initContentView() {
         binding = RecycleListActivityBinding.inflate(layoutInflater)
@@ -38,7 +35,7 @@ class RecycleForBookActivity : XxActivity() {
     }
 
     override fun initView(savedInstanceState: Bundle?) {
-        toolbar.title = getString(R.string.recycle_label_book)
+        pageTitle = getString(R.string.recycle_label_book)
         binding.emptyView.setText(R.string.recycle_empty_tip)
 
         adapter = BookAdapter { updateButtons() }

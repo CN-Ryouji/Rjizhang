@@ -6,7 +6,7 @@ import android.os.Bundle
 import android.view.View
 import androidx.lifecycle.lifecycleScope
 import com.oentap.ledger.R
-import com.oentap.ledger.core.base.XxActivity
+import com.oentap.ledger.core.base.GlassViewActivity
 import com.oentap.ledger.data.entity.AccountEntity
 import com.oentap.ledger.data.entity.DetailEntity
 import com.oentap.ledger.databinding.PreConfirmActivityBinding
@@ -22,7 +22,8 @@ import kotlinx.coroutines.launch
  * - 多笔：显示「合并为一笔明细」复选框，金额固定为所选合计
  * - 保存后未结清明细转为普通明细（isPre=false），逻辑见 [BxRepository.settlePre]
  */
-class PreConfirmActivity : XxActivity(), OnKbTextChangeListener, OnKbConfirmListener {
+class PreConfirmActivity : GlassViewActivity(), OnKbTextChangeListener, OnKbConfirmListener {
+    override val expandableTitle = false
 
     private lateinit var binding: PreConfirmActivityBinding
     private lateinit var repository: BxRepository
@@ -49,7 +50,7 @@ class PreConfirmActivity : XxActivity(), OnKbTextChangeListener, OnKbConfirmList
         speeding = intent.getBooleanExtra(EXTRA_SPEEDING, false)
         relink = BxRelinkParams.from(intent)
         relink?.time?.takeIf { it > 0L }?.let { time = it }
-        toolbar.title = getString(
+        pageTitle = getString(
             if (speeding) R.string.pre_speeding_confirm else R.string.pre_income_confirm
         )
         binding.tvAmountTitle.setText(

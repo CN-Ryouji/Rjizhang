@@ -11,7 +11,7 @@ import com.oentap.ledger.budget.BudgetCalc
 import com.oentap.ledger.budget.BudgetPeriod
 import com.oentap.ledger.budget.BudgetRepository
 import com.oentap.ledger.core.Settings
-import com.oentap.ledger.core.base.XxActivity
+import com.oentap.ledger.core.base.GlassViewActivity
 import com.oentap.ledger.core.util.AmountUtils
 import com.oentap.ledger.data.AppDatabase
 import com.oentap.ledger.data.entity.BudgetItemEntity
@@ -30,7 +30,8 @@ import java.util.Calendar
  * - 转出方 transferAmount -= 金额，转入方 transferAmount += 金额；
  * - 周期预算把 transferValidTime 推到下个周期开始。
  */
-class BudgetTransferActivity : XxActivity() {
+class BudgetTransferActivity : GlassViewActivity() {
+    override val expandableTitle = false
 
     private lateinit var binding: BudgetTransferActivityBinding
 
@@ -87,7 +88,7 @@ class BudgetTransferActivity : XxActivity() {
             }
             fromEntity = item
             val isSpeeding = item.detailType == 0
-            toolbar.title = getString(
+            pageTitle = getString(
                 if (isSpeeding) R.string.budget_transfer_label_speeding
                 else R.string.budget_transfer_label_income
             )

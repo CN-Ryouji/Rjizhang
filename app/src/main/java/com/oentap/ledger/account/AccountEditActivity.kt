@@ -488,15 +488,15 @@ class AccountEditActivity : XxSettingActivity() {
         account.remark = binding.edtRemark.text?.toString()?.trim().orEmpty().takeIf { it.isNotEmpty() }
         account.cardNum = binding.edtCard.text?.toString()?.trim().orEmpty().takeIf { it.isNotEmpty() }
         account.otherInfo = binding.edtOther.text?.toString()?.trim().orEmpty().takeIf { it.isNotEmpty() }
-        account.isRecordNetAssets = binding.switchRecord.getSwitch().isChecked
-        account.isHide = binding.switchHide.getSwitch().isChecked
+        account.isRecordNetAssets = binding.switchRecord.isChecked
+        account.isHide = binding.switchHide.isChecked
         account.hideType =
             if (binding.switchHideAuto.isChecked) AccountEntity.HIDE_TYPE_BALANCE_EQUAL_ZERO
             else AccountEntity.HIDE_TYPE_NORMAL
         if (credit) {
             account.limit = AccountRepository.round(limitValue)
-            account.isInclude = binding.switchInclude.getSwitch().isChecked
-            account.isNotRanking = !binding.switchRanking.getSwitch().isChecked
+            account.isInclude = binding.switchInclude.isChecked
+            account.isNotRanking = !binding.switchRanking.isChecked
             account.shareId = shareId
         }
         if (account.hideType == AccountEntity.HIDE_TYPE_BALANCE_EQUAL_ZERO) {

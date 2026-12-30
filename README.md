@@ -11,6 +11,11 @@
   <a href="docs/screenshots/entry.png"><img src="docs/screenshots/entry.png" alt="记一笔，选择午餐分类并输入支出金额" width="32%"></a>
   <a href="docs/screenshots/reports.png"><img src="docs/screenshots/reports.png" alt="报表中的支出分类占比和逐月收支趋势" width="32%"></a>
 </p>
+<p align="center">
+  <a href="docs/screenshots/entry-settings.png"><img src="docs/screenshots/entry-settings.png" alt="记账设置中的按钮位置、偏好和报销选项" width="32%"></a>
+  <a href="docs/screenshots/bill-import.png"><img src="docs/screenshots/bill-import.png" alt="账单导入，勾选小星记账 .lch 备份" width="32%"></a>
+  <a href="docs/screenshots/bill-export.png"><img src="docs/screenshots/bill-export.png" alt="深色模式下自定义账单导出日期范围" width="32%"></a>
+</p>
 
 ## 日常记账
 

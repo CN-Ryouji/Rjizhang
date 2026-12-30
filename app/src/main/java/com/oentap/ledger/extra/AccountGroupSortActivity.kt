@@ -8,7 +8,7 @@ import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.oentap.ledger.R
-import com.oentap.ledger.core.base.XxActivity
+import com.oentap.ledger.core.base.GlassViewActivity
 import com.oentap.ledger.data.AppDatabase
 import com.oentap.ledger.databinding.AccountSortGroupActivityBinding
 import kotlinx.coroutines.launch
@@ -19,7 +19,7 @@ import kotlinx.coroutines.launch
  * 原版拖动的是 AccountGroupEntity（分组实体）的顺序；新工程把顺序存在
  * app_config 的 [ExtraKeys.GROUP_ORDER]（逗号分隔 type），账户首页分组仍按此顺序展示。
  */
-class AccountGroupSortActivity : XxActivity() {
+class AccountGroupSortActivity : GlassViewActivity() {
 
     private lateinit var binding: AccountSortGroupActivityBinding
     private lateinit var adapter: ExtraGroupSortAdapter
@@ -36,7 +36,7 @@ class AccountGroupSortActivity : XxActivity() {
     }
 
     override fun initView(savedInstanceState: Bundle?) {
-        toolbar.title = "自定义类型顺序"
+        pageTitle = "自定义类型顺序"
         binding.rvList.layoutManager = LinearLayoutManager(this)
         // 原版 o1.a.f(context, 2dp)：条目上下各留 2dp（统一补齐）
         binding.rvList.addItemDecoration(

@@ -14,6 +14,7 @@ import com.oentap.ledger.databinding.DetailListGroupBinding
 import com.oentap.ledger.databinding.DetailListGroupYearBinding
 import com.oentap.ledger.databinding.DetailListHeaderBinding
 import com.oentap.ledger.databinding.DetailListItemBinding
+import com.oentap.ledger.ui.chooseOne
 
 /**
  * 明细列表适配器：统计卡（detail_list_header）+ 日分组标题（detail_list_group）+ 明细行（detail_list_item）。
@@ -25,8 +26,8 @@ class DetailListAdapter(
     private val onItemClick: (DetailEntity) -> Unit,
     private val onItemLongClick: (DetailEntity) -> Unit,
     private val onStatsClick: (Int) -> Unit = {},
-    /** 点「共 N 笔 时间最新优先」：原版弹锚定在该行上的 PopupMenu。 */
-    private val onSortClick: (View) -> Unit = {},
+    private val currentSort: () -> Int = { DetailGrouping.SORT_DATE_DESC },
+    private val onSortPicked: (Int) -> Unit = {},
     /** 点日分组标题：原版按该日新建一笔（金额排序 / 批量模式不响应）。 */
     private val onGroupClick: (DetailGroup) -> Unit = {}
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>(), BatchSelectAdapter {
@@ -240,7 +241,10 @@ class DetailListAdapter(
         binding.layoutSort.visibility = if (showSortRow) View.VISIBLE else View.GONE
         listTitle?.let { binding.tvListTitle.text = it }
         binding.tvSort.text = stats.sortText
-        binding.tvSort.setOnClickListener { onSortClick(binding.tvSort) }
+        binding.tvSort.setOnClickListener {
+            val labels = context.resources.getStringArray(R.array.detail_list_sort).toList()
+            context.chooseOne(context.getString(R.string.action_sort), labels, currentSort(), onSortPicked)
+        }
         if (statsClickable) {
             binding.layoutLeft.setOnClickListener { onStatsClick(0) }
             binding.layoutCenter.setOnClickListener { onStatsClick(1) }

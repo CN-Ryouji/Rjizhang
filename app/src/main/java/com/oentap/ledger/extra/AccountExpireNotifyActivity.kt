@@ -42,7 +42,7 @@ class AccountExpireNotifyActivity : XxSettingActivity() {
 
     override fun initView(savedInstanceState: Bundle?) {
         accountId = intent.getLongExtra(EXTRA_ID, -1L)
-        toolbar.title = getString(R.string.account_create_expire_title)
+        pageTitle = getString(R.string.account_create_expire_title)
         binding.tvTip.autoVisibility(KEY_TIP)
 
         binding.ckbOpen.setOnCheckedChangeListener { _, _ -> updateView() }
@@ -85,7 +85,7 @@ class AccountExpireNotifyActivity : XxSettingActivity() {
     }
 
     private fun updatePreview() {
-        val open = binding.ckbOpen.getSwitch().isChecked
+        val open = binding.ckbOpen.isChecked
         if (!open || expireDate <= 0L) {
             binding.tvPreview.visibility = View.GONE
             return
@@ -101,7 +101,7 @@ class AccountExpireNotifyActivity : XxSettingActivity() {
     }
 
     private fun updateView() {
-        val open = binding.ckbOpen.getSwitch().isChecked
+        val open = binding.ckbOpen.isChecked
         val visibility = if (open) View.VISIBLE else View.GONE
         binding.tvType.visibility = visibility
         binding.tvExpire.visibility = visibility
@@ -139,7 +139,7 @@ class AccountExpireNotifyActivity : XxSettingActivity() {
 
     private fun save() {
         val entity = account ?: return
-        val open = binding.ckbOpen.getSwitch().isChecked
+        val open = binding.ckbOpen.isChecked
         if (open && expireDate <= 0L) {
             android.widget.Toast.makeText(
                 this,

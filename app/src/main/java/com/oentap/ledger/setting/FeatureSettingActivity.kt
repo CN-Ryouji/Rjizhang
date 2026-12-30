@@ -26,7 +26,7 @@ class FeatureSettingActivity : XxSettingActivity() {
     }
 
     override fun initView(savedInstanceState: Bundle?) {
-        toolbar.title = getString(R.string.setting_feature)
+        pageTitle = getString(R.string.setting_feature)
 
         bind(binding.switchMember, settings.showMember) { settings.showMember = it }
         bind(binding.switchShop, settings.showShop) { settings.showShop = it }

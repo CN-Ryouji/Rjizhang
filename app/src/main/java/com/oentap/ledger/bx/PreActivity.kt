@@ -1,151 +1,39 @@
 package com.oentap.ledger.bx
 
-import com.oentap.ledger.ui.showLedgerMessage
 import android.os.Bundle
-import android.view.MenuItem
-import android.view.View
-import androidx.fragment.app.Fragment
-import androidx.fragment.app.FragmentManager
-import androidx.fragment.app.FragmentStatePagerAdapter
-import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.lifecycleScope
 import com.oentap.ledger.R
-import com.oentap.ledger.core.Settings
-import com.oentap.ledger.core.base.BaseActivity
 import com.oentap.ledger.data.AppDatabase
 import com.oentap.ledger.data.entity.AppConfigEntity
 import com.oentap.ledger.data.entity.DetailEntity
-import com.oentap.ledger.databinding.BxActivityBinding
-import com.oentap.ledger.extra.DetailFilter
 import com.oentap.ledger.extra.SearchFilterActivity
 import com.oentap.ledger.main.entry.DetailCreateActivity
-import com.oentap.ledger.widget.BookSelectSheet
+import com.oentap.ledger.ui.showLedgerMessage
 import kotlinx.coroutines.launch
 
-/**
- * 应收应付（原版 com.cxincx.xxjz.detail.PreActivity，复用 bx_activity.xml 外壳）。
- *
- * - 两个 Tab：应收款（detailType=1，pre_income）/ 应付款（detailType=0，pre_speeding）
- * - 子页 [PreListFragment]（pre_income_activity.xml）：未结清（isPre=true）明细列表
- * - 菜单「添加」→ 主记账页预制模式（原版 DetailCreateStarter）
- * - 首次进入弹一次说明（pre_title / pre_income_tip），不可取消
- */
-class PreActivity : BaseActivity() {
+/** 常规入口可切换应收、应付，改记时只显示来源明细对应的方向。 */
+class PreActivity : BxTabsActivity(R.string.pre_title, SearchFilterActivity.FROM_PRE_INCOME, detailTypeMode = 3) {
+    override val initialTab: Int get() = if (intent.getIntExtra(EXTRA_TAB, 1) == 0) 1 else 0
 
-    private lateinit var binding: BxActivityBinding
-    private lateinit var repository: BxRepository
-    private var bookId: Long = 0L
-    private var filterItem: MenuItem? = null
-
-    /** 原版 BxParams：改记到应收/应付时仅显示来源明细对应方向的单 Tab。 */
-    private var relink: BxRelinkParams? = null
-
-    /** 当前筛选条件；子页观察它刷新列表。 */
-    val filterLive = MutableLiveData<DetailFilter?>()
-
-    override fun initContentView() {
-        binding = BxActivityBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+    override fun buildTabs(): List<Tab> {
+        val income = Tab(R.string.pre_income, R.drawable.ot_income,
+            add = { DetailCreateActivity.startForPreIncome(this, it) }) {
+            PreListFragment.newInstance(it, DetailEntity.TYPE_INCOME, relink)
+        }
+        val payable = Tab(R.string.pre_speeding, R.drawable.ot_expense,
+            add = { DetailCreateActivity.startForPreSpeeding(this) }) {
+            PreListFragment.newInstance(it, DetailEntity.TYPE_SPEEDING, relink)
+        }
+        return when (relink?.detailType) {
+            null -> listOf(income, payable)
+            DetailEntity.TYPE_SPEEDING -> listOf(payable)
+            else -> listOf(income)
+        }
     }
 
     override fun initView(savedInstanceState: Bundle?) {
-        repository = BxRepository(this)
-        relink = BxRelinkParams.from(intent)
-        setupToolbar(binding.toolbar)
-        binding.toolbar.setNavigationOnClickListener { finish() }
-        // 设置「隐藏账本」时收起标题栏（原版 P2-4 对齐）
-        if (Settings.get(this).hideBookBar) binding.title.root.visibility = View.GONE
-        // 原版 detail/PreActivity.java:69-95：带 BxParams 时隐藏 TabLayout，只挂单个方向列表
-        if (relink != null) binding.tabs.visibility = View.GONE
-        // 菜单必须在 onCreateOptionsMenu 声明：setupToolbar 后直接 inflateMenu 会被 ActionBar 覆盖
-        binding.title.tvTitle.setOnClickListener { showBookPicker() }
-        lifecycleScope.launch {
-            bookId = relink?.bookId?.takeIf { it > 0L } ?: repository.resolveBookId()
-            binding.title.tvTitle.text = repository.bookName(bookId)
-            rebuildPager()
-            if (relink == null) {
-                val init = intent.getIntExtra(EXTRA_TAB, 1)
-                binding.viewpager.currentItem = if (init == 0) 1 else 0
-            }
-            showFirstTipIfNeeded()
-        }
-    }
-
-    override fun onCreateOptionsMenu(menu: android.view.Menu): Boolean {
-        menuInflater.inflate(R.menu.activity_menu_bx, menu)
-        filterItem = menu.findItem(R.id.action_filter)
-        filterItem?.setIcon(
-            if (filterLive.value == null || filterLive.value?.isEmpty == true) R.drawable.ic_action_filter
-            else R.drawable.ic_action_filter_check
-        )
-        return true
-    }
-
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        return when (item.itemId) {
-            R.id.action_add -> {
-                if (currentDetailType() == DetailEntity.TYPE_SPEEDING) {
-                    DetailCreateActivity.startForPreSpeeding(this)
-                } else {
-                    DetailCreateActivity.startForPreIncome(this, bookId)
-                }
-                true
-            }
-            R.id.action_filter -> {
-                // 原版 detail/PreActivity.java:175-180：筛选条件默认带上本页账本
-                val base = filterLive.value ?: DetailFilter()
-                SearchFilterActivity.startForResult(
-                    this,
-                    base.copy(bookIds = longArrayOf(bookId)),
-                    REQUEST_FILTER,
-                    SearchFilterActivity.FROM_PRE_INCOME,
-                    3
-                )
-                true
-            }
-            else -> super.onOptionsItemSelected(item)
-        }
-    }
-
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == REQUEST_FILTER && resultCode == RESULT_OK) {
-            val filter = DetailFilter.fromJson(data?.getStringExtra(SearchFilterActivity.RESULT_FILTER))
-            filterLive.value = filter
-            filterItem?.setIcon(
-                if (filter == null || filter.isEmpty) R.drawable.ic_action_filter
-                else R.drawable.ic_action_filter_check
-            )
-        }
-    }
-
-    private fun rebuildPager() {
-        val tab = binding.viewpager.currentItem
-        val adapter = PrePagerAdapter(supportFragmentManager, bookId, relink)
-        binding.viewpager.offscreenPageLimit = if (relink != null) 1 else 2
-        binding.viewpager.adapter = adapter
-        binding.tabs.setupWithViewPager(binding.viewpager)
-        if (relink == null && tab in 0..1) binding.viewpager.currentItem = tab
-    }
-
-    /** 当前 Tab 对应的明细类型：0=应收（收入） 1=应付（支出），与原版 detail/PreActivity.java:101-105 一致。 */
-    private fun currentDetailType(): Int {
-        relink?.let { return if (it.detailType == DetailEntity.TYPE_SPEEDING) DetailEntity.TYPE_SPEEDING else DetailEntity.TYPE_INCOME }
-        return if (binding.viewpager.currentItem == 0) DetailEntity.TYPE_INCOME else DetailEntity.TYPE_SPEEDING
-    }
-
-    private fun showBookPicker() {
-        lifecycleScope.launch {
-            val books = AppDatabase.get(this@PreActivity).accountBookDao().all()
-            if (books.isEmpty()) return@launch
-            BookSelectSheet.show(this@PreActivity, books, bookId) { book ->
-                if (book == null) return@show
-                // 原版 main/home/f.java:304-314：只切本页账本，不改全局当前账本
-                bookId = book.id
-                binding.title.tvTitle.text = book.name
-                rebuildPager()
-            }
-        }
+        super.initView(savedInstanceState)
+        lifecycleScope.launch { showFirstTipIfNeeded() }
     }
 
     private suspend fun showFirstTipIfNeeded() {
@@ -159,36 +47,8 @@ class PreActivity : BaseActivity() {
         dao.put(AppConfigEntity(key = KEY_PRE_TIP, value = "true"))
     }
 
-    private inner class PrePagerAdapter(
-        fm: FragmentManager,
-        private val bookId: Long,
-        private val relink: BxRelinkParams?
-    ) : FragmentStatePagerAdapter(fm, FragmentStatePagerAdapter.BEHAVIOR_RESUME_ONLY_CURRENT_FRAGMENT) {
-
-        override fun getCount(): Int = if (relink != null) 1 else 2
-
-        override fun getItem(position: Int): Fragment {
-            if (relink != null) {
-                val type = if (relink.detailType == DetailEntity.TYPE_SPEEDING) DetailEntity.TYPE_SPEEDING else DetailEntity.TYPE_INCOME
-                return PreListFragment.newInstance(bookId, type, relink)
-            }
-            return if (position == 0) PreListFragment.newInstance(bookId, DetailEntity.TYPE_INCOME)
-            else PreListFragment.newInstance(bookId, DetailEntity.TYPE_SPEEDING)
-        }
-
-        override fun getPageTitle(position: Int): CharSequence {
-            if (relink != null) {
-                return getString(
-                    if (relink.detailType == DetailEntity.TYPE_SPEEDING) R.string.pre_speeding else R.string.pre_income
-                )
-            }
-            return getString(if (position == 0) R.string.pre_income else R.string.pre_speeding)
-        }
-    }
-
     companion object {
         const val EXTRA_TAB = "init"
-        private const val REQUEST_FILTER = 0
         private const val KEY_PRE_TIP = "show_pre_income_tip"
 
         /** 原版 PreActivity.start(context, tab)：tab=0 应付、1 应收。 */

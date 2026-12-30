@@ -8,7 +8,7 @@ import android.view.View
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
 import com.oentap.ledger.R
-import com.oentap.ledger.core.base.XxActivity
+import com.oentap.ledger.core.base.GlassViewActivity
 import com.oentap.ledger.core.util.AccountIconBinder
 import com.oentap.ledger.data.AppDatabase
 import com.oentap.ledger.databinding.DetailTypeEditActivityBinding
@@ -22,7 +22,7 @@ import kotlinx.coroutines.launch
  * 5 列网格，分组标题占满一行（通用 / 互联网 / 银行）；点图标回传 `result` = 图标名称，
  * 右下角「自定义图标」按钮从相册选择（回传图片文件名，原版 account.icon 支持 .jpg/.png）。
  */
-class AccountIconActivity : XxActivity() {
+class AccountIconActivity : GlassViewActivity() {
 
     private lateinit var binding: DetailTypeEditActivityBinding
     private lateinit var adapter: ExtraIconAdapter
@@ -36,7 +36,7 @@ class AccountIconActivity : XxActivity() {
     }
 
     override fun initView(savedInstanceState: Bundle?) {
-        toolbar.title = getString(R.string.account_icon)
+        pageTitle = getString(R.string.account_icon)
         // 原版 AccountIconActivity.initView 只隐藏名称输入；rv_list 位于 layout_bg 卡片内，不能隐藏卡片
         binding.layoutName.visibility = View.GONE
         binding.tvIconOnlyTip.visibility = View.GONE

@@ -17,8 +17,7 @@ import com.oentap.ledger.databinding.SettingThemeActivityBinding
  * 自定义首页 / 主页导航顺序 / 主页底部导航栏 / 明细列表样式 / 隐藏系统明细 / 记账时间 /
  * 日期简写 / 类别圆形图标 / 账户圆形图标 / 功能开关。
  *
- * 深色模式、收支配色、金额字体、主页导航顺序都是原版那种「无单选圆点的条目列表」，
- * 点一下立即生效（原版由 EventBus 通知其他页面 recreate，这里用 recreate/onResume 同步）。
+ * 深色模式、收支配色、金额字体和主页导航顺序通过底部单选菜单即时生效。
  */
 class ThemeSettingActivity : XxSettingActivity() {
 
@@ -31,7 +30,7 @@ class ThemeSettingActivity : XxSettingActivity() {
     }
 
     override fun initView(savedInstanceState: Bundle?) {
-        toolbar.title = getString(R.string.setting_display)
+        pageTitle = getString(R.string.setting_display)
         pushWidgetConfig()
         setupThemeSection()
         setupNavigationSection()
@@ -63,68 +62,40 @@ class ThemeSettingActivity : XxSettingActivity() {
                 settings.dynamicTheme = checked
                 recreate()
             }
-            // 原版：ckbTheme.setBackground(null)
-            binding.ckbTheme.background = null
         } else {
             binding.ckbTheme.setCheckedWithoutAnim(false)
             binding.ckbTheme.setSubTitle("当前系统不支持动态主题")
             binding.ckbTheme.isEnabled = false
         }
 
-        updateDarkText()
-        binding.tvDark.setOnClickListener {
-            SettingNav.listArray(this, R.array.setting_theme_dark) { which ->
-                if (which == settings.themeMode) return@listArray
-                settings.themeMode = which
-                updateDarkText()
-                settings.applyNightMode()
-            }
+        binding.tvDark.bindChoice(resources.getStringArray(R.array.setting_theme_dark).toList(), settings.themeMode) { mode ->
+            if (mode == settings.themeMode) return@bindChoice
+            settings.themeMode = mode
+            settings.applyNightMode()
         }
 
-        updateAmountColorText()
-        binding.tvAmountColor.setOnClickListener {
-            // 原版 d.k：无标题直接列出两张收支配色
-            SettingNav.listArray(this, R.array.setting_amount_color) { which ->
-                settings.amountColorRed = which == 0
-                WidgetConfig.expenseRed = which == 0
-                updateAmountColorText()
-            }
+        binding.tvAmountColor.bindChoice(
+            resources.getStringArray(R.array.setting_amount_color).toList(),
+            if (settings.amountColorRed) 0 else 1
+        ) { which ->
+            settings.amountColorRed = which == 0
+            WidgetConfig.expenseRed = settings.amountColorRed
         }
 
-        updateFontText()
-        binding.tvFont.setOnClickListener {
-            // 原版 d.k：无标题列出 setting_font（0 内置 / 1 跟随系统）
-            SettingNav.listArray(this, R.array.setting_font) { which ->
-                settings.fontFollowSystem = which == 1
-                WidgetConfig.useSystemFont = which == 1
-                updateFontText()
-                recreate()
-            }
+        binding.tvFont.bindChoice(
+            resources.getStringArray(R.array.setting_font).toList(),
+            if (settings.fontFollowSystem) 1 else 0,
+            labels = listOf(getString(R.string.setting_theme_font), getString(R.string.setting_theme_dark_system))
+        ) { which ->
+            settings.fontFollowSystem = which == 1
+            WidgetConfig.useSystemFont = settings.fontFollowSystem
+            recreate()
         }
 
         updateFontScaleText()
         binding.tvFontScale.setOnClickListener {
             startActivity(Intent(this, FontScaleActivity::class.java))
         }
-    }
-
-    private fun updateDarkText() {
-        val names = resources.getStringArray(R.array.setting_theme_dark)
-        binding.tvDark.setText(names[settings.themeMode.coerceIn(0, names.size - 1)])
-    }
-
-    private fun updateAmountColorText() {
-        binding.tvAmountColor.setText(
-            if (settings.amountColorRed) R.string.setting_theme_color_speeding_red
-            else R.string.setting_theme_color_speeding_green
-        )
-    }
-
-    private fun updateFontText() {
-        binding.tvFont.setText(
-            if (settings.fontFollowSystem) R.string.setting_theme_dark_system
-            else R.string.setting_theme_font
-        )
     }
 
     private fun updateFontScaleText() {
@@ -139,20 +110,10 @@ class ThemeSettingActivity : XxSettingActivity() {
             startActivity(Intent(this, HomeSettingActivity::class.java))
         }
 
-        updateBarStyleText()
-        binding.tvBarStyle.setOnClickListener {
-            val names = resources.getStringArray(R.array.setting_bottom_bar)
-            SettingNav.listRes(
-                this,
-                R.string.setting_feature_bar_style,
-                names,
-                cancelable = false
-            ) { which ->
-                if (which != settings.bottomBarStyle) {
-                    settings.bottomBarStyle = which
-                    updateBarStyleText()
-                }
-            }
+        binding.tvBarStyle.bindChoice(
+            resources.getStringArray(R.array.setting_bottom_bar).toList(), settings.bottomBarStyle
+        ) { which ->
+            if (which != settings.bottomBarStyle) settings.bottomBarStyle = which
         }
 
         // 原版 switchBar 勾选 = 显示底部导航栏（AppConfig hide_home_bottom_tab 取反）
@@ -160,11 +121,6 @@ class ThemeSettingActivity : XxSettingActivity() {
         binding.switchBar.setOnCheckedChangeListener { _, checked ->
             settings.showBottomBar = checked
         }
-    }
-
-    private fun updateBarStyleText() {
-        val names = resources.getStringArray(R.array.setting_bottom_bar)
-        binding.tvBarStyle.setText(names[settings.bottomBarStyle.coerceIn(0, names.size - 1)])
     }
 
     // ---------------- 数据展示 ----------------

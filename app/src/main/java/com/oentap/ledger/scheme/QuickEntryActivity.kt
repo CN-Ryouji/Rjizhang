@@ -15,7 +15,7 @@ import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.color.MaterialColors
 import com.oentap.ledger.R
-import com.oentap.ledger.core.base.XxActivity
+import com.oentap.ledger.core.base.GlassViewActivity
 import com.oentap.ledger.databinding.CommonGroupItemBinding
 import com.oentap.ledger.databinding.MainHomeQuickEntryItemBinding
 import com.oentap.ledger.databinding.QuickEntryActivityBinding
@@ -34,7 +34,7 @@ import kotlinx.coroutines.launch
  * AdapterWrapper.onBindViewHolder 为空实现，不会绑定数据），因此运行时换成普通 RecyclerView，
  * 首页快捷入口卡片也是同样的处理（见 HomeFragment.setupQuickEntry）。
  */
-class QuickEntryActivity : XxActivity() {
+class QuickEntryActivity : GlassViewActivity() {
 
     private lateinit var binding: QuickEntryActivityBinding
     private lateinit var rvHome: RecyclerView
@@ -52,11 +52,9 @@ class QuickEntryActivity : XxActivity() {
         setContentView(binding.root)
     }
 
-    override fun getAppBarLiftTargetView(view: View?): View? = null
-
     override fun initView(savedInstanceState: Bundle?) {
         // P1-3：原版 main/entry/QuickEntryActivity.java 标题为 quick_entry_title1（常用功能）
-        toolbar.title = getString(R.string.quick_entry_title1)
+        pageTitle = getString(R.string.quick_entry_title1)
         // 列数按屏宽动态计算（原版 main/entry/d.java:146-153），首页与快捷入口页共用
         val spanCount = QuickEntryColumns.count(this)
 

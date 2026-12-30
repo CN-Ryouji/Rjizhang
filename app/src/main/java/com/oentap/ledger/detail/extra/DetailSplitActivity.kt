@@ -12,10 +12,9 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.button.MaterialButton
 import com.oentap.ledger.R
-import com.oentap.ledger.core.base.XxActivity
+import com.oentap.ledger.core.base.GlassViewActivity
 import com.oentap.ledger.core.util.AccountIconBinder
 import com.oentap.ledger.core.util.CategoryIcon
-import com.oentap.ledger.core.util.InsetsUtils
 import com.oentap.ledger.core.util.UiUtils
 import com.oentap.ledger.data.AppDatabase
 import com.oentap.ledger.data.entity.AccountEntity
@@ -39,7 +38,7 @@ import kotlinx.coroutines.launch
  * 3. 每笔 clone 原明细后写库，原明细逻辑删除，并用 DetailLinkEntity（名称「交易拆分」）串联；
  * 4. 重算涉及账户的余额。
  */
-class DetailSplitActivity : XxActivity() {
+class DetailSplitActivity : GlassViewActivity() {
 
     private lateinit var binding: DetailSplitActivityBinding
     private lateinit var db: AppDatabase
@@ -65,7 +64,6 @@ class DetailSplitActivity : XxActivity() {
     override fun initView(savedInstanceState: Bundle?) {
         db = AppDatabase.get(this)
         setActionBarTitle(getString(R.string.detail_split))
-        InsetsUtils.setNavigationBarPadding(binding.bottomBar)
 
         adapter = SplitAdapter(
             onRemove = { position -> removeSplit(position) },
@@ -88,9 +86,6 @@ class DetailSplitActivity : XxActivity() {
 
         lifecycleScope.launch { loadData() }
     }
-
-    override fun getAppBarLiftTargetView(view: View?): View? =
-        if (::binding.isInitialized) binding.rvList else view
 
     /** 「添加拆分明细」底部按钮（原版 detail_splti_list_foot 布局，这里用代码构造避免新增布局）。 */
     private fun createFootButton(): View {

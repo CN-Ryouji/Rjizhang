@@ -6,12 +6,11 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.view.LayoutInflater
-import android.view.View
 import android.view.ViewGroup
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.RecyclerView
 import com.oentap.ledger.R
-import com.oentap.ledger.core.base.XxActivity
+import com.oentap.ledger.core.base.GlassViewActivity
 import com.oentap.ledger.data.AppDatabase
 import com.oentap.ledger.data.repo.LedgerRepository
 import com.oentap.ledger.databinding.ImportListItemBinding
@@ -27,7 +26,7 @@ import kotlinx.coroutines.withContext
  *
  * 展示每次导入的批次（「%s导入，共 N 笔明细」，%s 为导入时间），支持重命名与删除（可勾选连带删除已导入明细）。
  */
-class ImportManageActivity : XxActivity() {
+class ImportManageActivity : GlassViewActivity() {
 
     private lateinit var binding: ImportManageActivityBinding
     private lateinit var adapter: ItemAdapter
@@ -37,10 +36,8 @@ class ImportManageActivity : XxActivity() {
         setContentView(binding.root)
     }
 
-    override fun getAppBarLiftTargetView(view: View?): View? = binding.rvList
-
     override fun initView(savedInstanceState: Bundle?) {
-        toolbar.title = getString(R.string.import_manage)
+        pageTitle = getString(R.string.import_manage)
         binding.emptyView.setText(R.string.import_manage_empty)
         adapter = ItemAdapter(
             onRename = { batch -> rename(batch) },

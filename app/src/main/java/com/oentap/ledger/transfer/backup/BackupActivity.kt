@@ -9,11 +9,13 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.os.Bundle
 import android.view.View
+import androidx.compose.ui.Modifier
+import com.oentap.ledger.ui.FormButtons
+import top.yukonga.miuix.kmp.basic.TextButton
 import android.widget.Toast
 import androidx.lifecycle.lifecycleScope
 import com.oentap.ledger.R
 import com.oentap.ledger.core.base.XxSettingActivity
-import com.oentap.ledger.core.util.InsetsUtils
 import com.oentap.ledger.databinding.BackupActivityBinding
 import com.oentap.ledger.extra.HelpActivity
 import com.oentap.ledger.transfer.TransferPrefs
@@ -40,8 +42,6 @@ class BackupActivity : XxSettingActivity() {
     private lateinit var prefs: TransferPrefs
     private var busy: Boolean = false
 
-    override val useBottomBar: Boolean = true
-
     override fun initContentView() {
         binding = BackupActivityBinding.inflate(layoutInflater)
         setContentView(binding.root)
@@ -49,29 +49,14 @@ class BackupActivity : XxSettingActivity() {
 
     override fun initView(savedInstanceState: Bundle?) {
         prefs = TransferPrefs.get(this)
-        toolbar.title = getString(R.string.menu_backup)
-        toolbar.inflateMenu(R.menu.common_action_menu_info_circle)
-        toolbar.setOnMenuItemClickListener { item ->
-            if (item.itemId == R.id.action_info) {
-                HelpActivity.start(this, HELP_URL)
-                true
-            } else {
-                false
-            }
+        pageTitle = getString(R.string.menu_backup)
+        helpAction = { HelpActivity.start(this, HELP_URL) }
+        bottomActions = {
+            FormButtons(getString(R.string.setting_backup_btn_export), secondaryButton = {
+                TextButton(text = getString(R.string.setting_backup_btn_import),
+                    modifier = Modifier.weight(2f), onClick = { showRestoreSheet() })
+            }, save = ::showBackupChoice)
         }
-
-        bottomBar.visibility = View.VISIBLE
-        btnCancel.apply {
-            setText(R.string.setting_backup_btn_import)
-            visibility = View.VISIBLE
-            setOnClickListener { showRestoreSheet() }
-        }
-        btnSave.apply {
-            setText(R.string.setting_backup_btn_export)
-            visibility = View.VISIBLE
-            setOnClickListener { showBackupChoice() }
-        }
-        InsetsUtils.setNavigationBarPadding(bottomBar)
 
         bindLocal()
         bindCloud()
