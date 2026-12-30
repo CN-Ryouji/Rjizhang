@@ -9,6 +9,8 @@ import java.io.ByteArrayOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import net.lingala.zip4j.ZipFile
+import net.lingala.zip4j.model.ZipParameters
+import net.lingala.zip4j.model.enums.EncryptionMethod
 
 class LchArchiveTest {
     @get:Rule val folder = TemporaryFolder()
@@ -43,21 +45,55 @@ class LchArchiveTest {
         assertEquals(0, folder.root.listFiles()!!.size)
     }
 
-    @Test fun acceptsPlainArchiveAndDetectsSameDatabaseAcrossContainers() {
+    private fun sampleDatabase(): ByteArray {
         val original = folder.newFile("source.lch").apply { writeBytes(encrypted) }
-        val database = ZipFile(original, "ledgerTest".toCharArray()).use { zip ->
+        return ZipFile(original, "ledgerTest".toCharArray()).use { zip ->
             zip.getInputStream(zip.fileHeaders.single()).use { it.readBytes() }
         }
-        val plain = ByteArrayOutputStream().apply {
+    }
+
+    @Test fun readsEncryptedLegacyDataEntryWithBackupPassword() {
+        val database = sampleDatabase()
+        val legacy = folder.newFile("legacy.lch")
+        ZipFile(legacy, "ledgerTest".toCharArray()).use { zip ->
+            val parameters = ZipParameters().apply {
+                fileNameInZip = "v3.6.0_data"
+                isEncryptFiles = true
+                encryptionMethod = EncryptionMethod.AES
+            }
+            zip.addStream(database.inputStream(), parameters)
+        }
+        val bytes = legacy.readBytes()
+        val problem = assertThrows(ImportProblem::class.java) { read(charArrayOf(), bytes) }
+        assertTrue(problem.message.orEmpty().contains("密码"))
+        val preview = read("ledgerTest".toCharArray(), bytes)
+        assertEquals(5, preview.count)
+        assertEquals(read("ledgerTest".toCharArray()).fingerprint, preview.fingerprint)
+    }
+
+    private fun archive(database: ByteArray, vararg entries: String) =
+        ByteArrayOutputStream().apply {
             ZipOutputStream(this).use { zip ->
-                zip.putNextEntry(ZipEntry("backup/data.mdb"))
-                zip.write(database)
-                zip.closeEntry()
+                for (name in entries) {
+                    zip.putNextEntry(ZipEntry(name))
+                    zip.write(database)
+                    zip.closeEntry()
+                }
             }
         }.toByteArray()
+
+    @Test fun rejectsUnrelatedDataAndAmbiguousArchives() {
+        val database = sampleDatabase()
+        assertThrows(ImportProblem::class.java) { read(charArrayOf(), archive(database, "settings_data")) }
+        val multiple = archive(database, "backup/v3.6.0_data", "v4.0.8_db2")
+        assertThrows(ImportProblem::class.java) { read(charArrayOf(), multiple) }
+    }
+
+    @Test fun acceptsPlainArchiveAndDetectsSameDatabaseAcrossContainers() {
+        val plain = archive(sampleDatabase(), "backup/data.mdb")
         val preview = read(charArrayOf(), plain)
         assertEquals(5, preview.count)
         assertEquals(read("ledgerTest".toCharArray()).fingerprint, preview.fingerprint)
-        assertEquals(listOf(original.name), folder.root.listFiles()!!.map { it.name })
+        assertEquals(listOf("source.lch"), folder.root.listFiles()!!.map { it.name })
     }
 }

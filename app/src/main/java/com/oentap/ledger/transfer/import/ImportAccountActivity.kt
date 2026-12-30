@@ -20,22 +20,17 @@ import com.oentap.ledger.databinding.ImportBillMapListItemBinding
 import com.oentap.ledger.transfer.TransferUi
 import kotlinx.coroutines.launch
 
-/**
- * 关联账户（原版 `setting/export/ImportAccountActivity`，布局 import_bill_account_fragment.xml）。
- *
- * 导入向导第二步：列出账单里出现的账户名（「账单中的账户」），逐个关联到小星记账的账户
- * （「小星记账的账户」）；未关联的项显示「首次导入需关联账户」。
- * 全部关联后点「下一步」进入明细预览（[ImportPreviewActivity]）。
- */
+/** XLS 可以保留未关联项，确认导入时才会创建所选明细用到的账户。 */
 class ImportAccountActivity : XxActivity() {
 
     private lateinit var binding: ImportBillAccountFragmentBinding
     private lateinit var adapter: MapAdapter
 
     private var pending: ImportSession.PendingImport? = null
-    private val names = ArrayList<String>()
+    private val names = ArrayList<BillAccount>()
     private val accounts = ArrayList<AccountEntity>()
-    private val mapping = HashMap<String, Long>()
+    private val mapping = HashMap<BillAccount, Long>()
+    private val autoCreate get() = pending?.result?.autoCreateAccounts == true
 
     override fun initContentView() {
         binding = ImportBillAccountFragmentBinding.inflate(layoutInflater)
@@ -63,6 +58,7 @@ class ImportAccountActivity : XxActivity() {
             LayoutInflater.from(this)
                 .inflate(R.layout.import_bill_account_header, binding.rvList, false)
         )
+        binding.btnSave.isEnabled = false
         binding.btnSave.setOnClickListener { save() }
 
         lifecycleScope.launch { load() }
@@ -73,55 +69,72 @@ class ImportAccountActivity : XxActivity() {
         accounts.clear()
         accounts.addAll(AppDatabase.get(this@ImportAccountActivity).accountDao().all())
         names.clear()
-        val seen = LinkedHashSet<String>()
-        data.result.rows.forEach { row ->
-            listOf(row.accountName, row.account2Name).forEach { raw ->
-                val name = raw.trim()
-                if (name.isNotEmpty() && seen.add(name)) names.add(name)
-            }
-        }
-        // 与已有账户同名时直接预关联（原版也是按名称自动匹配，未匹配的才要求手动选择）；
-        // 上次导入保存过的关联（AutoAccountMapEntity）排在后面兜底，避免每次导入都重选。
+        names.addAll(data.result.accounts)
         val autoDao = AppDatabase.get(this@ImportAccountActivity).autoDao()
         names.forEach { name ->
-            accounts.firstOrNull { it.name.trim() == name }?.let {
+            candidates(name).firstOrNull { it.name.trim() == name.name }?.let {
                 mapping[name] = it.id
                 return@forEach
             }
-            if (mapping[name] == null) {
+            if (!autoCreate) {
                 val saved = try {
-                    autoDao.accountMap(name)
+                    autoDao.accountMap(name.name)
                 } catch (e: Exception) {
                     null
                 }
-                if (saved != null && saved.accountId > 0L) mapping[name] = saved.accountId
+                if (saved != null && accounts.any { it.id == saved.accountId }) mapping[name] = saved.accountId
             }
         }
-        binding.tvTitle.text = getString(R.string.import_account_title, names.size)
+        updateTitle()
         adapter.submit(names)
+        binding.btnSave.isEnabled = true
     }
 
-    private fun pickAccount(name: String) {
-        if (accounts.isEmpty()) {
+    private fun updateTitle() {
+        binding.tvTitle.text = if (autoCreate) {
+            getString(R.string.import_account_create_count, names.size, names.size - mapping.size)
+        } else getString(R.string.import_account_title, names.size)
+    }
+
+    private fun candidates(key: BillAccount): List<AccountEntity> {
+        if (!autoCreate) return accounts
+        val bookId = requireNotNull(pending).options.bookId
+        return accounts.filter { key.accepts(it, bookId) }
+    }
+
+    private fun pickAccount(name: BillAccount) {
+        val choices = candidates(name)
+        val labels = choices.map { it.name }.toMutableList()
+        if (autoCreate && choices.none { it.name.trim() == name.name }) {
+            labels.add(getString(R.string.import_account_create))
+        }
+        if (labels.isEmpty()) {
             TransferUi.toast(this, getString(R.string.account_empty_tip))
             return
         }
-        val labels = accounts.map { it.name }.toTypedArray<CharSequence>()
-        chooseOne(getString(R.string.import_account), labels.toList(), accounts.indexOfFirst { it.id == mapping[name] }) { which ->
-            mapping[name] = accounts[which].id
+        val selected = mapping[name]?.let { id -> choices.indexOfFirst { it.id == id } }
+            ?: if (autoCreate) labels.lastIndex else -1
+        chooseOne(getString(R.string.import_account), labels, selected) { which ->
+            val account = choices.getOrNull(which)
+            if (account == null) mapping.remove(name) else mapping[name] = account.id
+            updateTitle()
             adapter.notifyDataSetChanged()
         }
     }
 
     private fun save() {
-        if (names.any { mapping[it] == null || mapping[it] == 0L }) {
+        if (!autoCreate && names.any { it !in mapping }) {
             TransferUi.toast(this, getString(R.string.import_tip_account_null))
             return
         }
         val data = pending ?: return
-        ImportSession.put(data.copy(options = data.options.copy(accountMap = HashMap(mapping))))
-        // 原版 a4/e.java:202-221：关联结果写进 AutoAccountMapEntity，下次导入同名账户自动套用
         val snapshot = HashMap(mapping)
+        ImportSession.put(data.copy(options = data.options.copy(accountMap = snapshot)))
+        if (autoCreate) {
+            ImportPreviewActivity.start(this)
+            finish()
+            return
+        }
         lifecycleScope.launch {
             try {
                 val dao = AppDatabase.get(this@ImportAccountActivity).autoDao()
@@ -129,7 +142,7 @@ class ImportAccountActivity : XxActivity() {
                 snapshot.forEach { (name, accountId) ->
                     if (accountId > 0L) {
                         dao.saveAccountMap(
-                            AutoAccountMapEntity(text = name, accountId = accountId, useTime = now)
+                            AutoAccountMapEntity(text = name.name, accountId = accountId, useTime = now)
                         )
                     }
                 }
@@ -143,9 +156,9 @@ class ImportAccountActivity : XxActivity() {
 
     private inner class MapAdapter : RecyclerView.Adapter<Holder>() {
 
-        private val items = ArrayList<String>()
+        private val items = ArrayList<BillAccount>()
 
-        fun submit(list: List<String>) {
+        fun submit(list: List<BillAccount>) {
             items.clear()
             items.addAll(list)
             notifyDataSetChanged()
@@ -159,9 +172,11 @@ class ImportAccountActivity : XxActivity() {
         override fun onBindViewHolder(holder: Holder, position: Int) {
             val name = items[position]
             val account = accounts.firstOrNull { it.id == mapping[name] }
-            holder.binding.tvLeft.text = name
+            holder.binding.tvLeft.text = if (name.borrowTarget) {
+                getString(R.string.import_borrow_target, name.name)
+            } else name.name
             if (account == null) {
-                holder.binding.tvRight.setText(R.string.import_tip_account)
+                holder.binding.tvRight.setText(if (autoCreate) R.string.import_account_create else R.string.import_tip_account)
                 holder.binding.tvRight.setTextColor(
                     MaterialColors.getColor(
                         holder.binding.tvRight,

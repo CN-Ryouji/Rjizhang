@@ -24,6 +24,7 @@ internal data class LchPreview(
 /** Zip4j verifies the WinZip AES authentication code when the stream reaches EOF. */
 internal object LchArchive {
     private const val LIMIT = 128L * 1024 * 1024
+    private val legacyDatabase = Regex("""v[0-9]+(?:[.][0-9]+){1,3}_data""", RegexOption.IGNORE_CASE)
 
     private fun InputStream.copyBounded(file: File) = file.outputStream().buffered().use { out ->
         val buffer = ByteArray(32768)
@@ -47,8 +48,8 @@ internal object LchArchive {
                 val entry = zip.fileHeaders.singleOrNull { header ->
                     val name = header.fileName.substringAfterLast('/')
                     !header.isDirectory && (name.endsWith("_db2", true) || name.endsWith("_db", true) ||
-                        name.equals("data.mdb", true))
-                } ?: throw ImportProblem("找不到唯一的账本数据库，请选择含 db2 的 .lch 备份。")
+                        name.equals("data.mdb", true) || legacyDatabase.matches(name))
+                } ?: throw ImportProblem("找不到唯一的账本数据库，请选择完整的小星记账 .lch 备份。")
                 if (entry.isEncrypted && password.isEmpty()) throw ImportProblem("此备份已加密，请输入备份密码。")
                 if (entry.uncompressedSize !in 1..LIMIT) throw ImportProblem("数据库为空或超过 128 MB。")
                 val bytes = ByteArray(entry.uncompressedSize.toInt())

@@ -276,31 +276,11 @@ class ImportFragment : XxFragment<SettingImportFragmentBinding>() {
             checkDuplicate = prefs.importCheckDuplicate
         )
         ImportSession.put(ImportSession.PendingImport(result = parsed, options = options))
-        if (needsAccountMapping(parsed)) {
+        if (ImportEngine(db).needsAccountMapping(parsed, bookId)) {
             ImportAccountActivity.start(requireContext())
         } else {
             ImportPreviewActivity.start(requireContext())
         }
-    }
-
-    /** 账单里出现了本地不存在的账户名时，先走「关联账户」（原版首次导入的映射步骤）。 */
-    private suspend fun needsAccountMapping(parsed: ParseResult): Boolean {
-        val existing = HashSet<String>()
-        db.accountDao().all().forEach { existing.add(it.name.trim()) }
-        parsed.rows.forEach { row ->
-            listOf(row.accountName, row.account2Name).forEach { raw ->
-                val name = raw.trim()
-                if (name.isEmpty() || existing.contains(name)) return@forEach
-                // 上次导入保存过关联的账户名（原版 s4/a.java:116-171 先查映射）不再要求重新选择
-                val saved = try {
-                    db.autoDao().accountMap(name)
-                } catch (e: Exception) {
-                    null
-                }
-                if (saved == null || saved.accountId <= 0L) return true
-            }
-        }
-        return false
     }
 
     // ---------------- 模板文件 ----------------

@@ -84,7 +84,6 @@ object BillParser {
             source = source,
             fileName = fileName,
             rows = sorted,
-            accountNames = sorted.map { it.accountName }.filter { it.isNotEmpty() }.distinct(),
             categoryNames = sorted.map { if (it.itemName.isNotEmpty()) it.itemName else it.categoryName }
                 .filter { it.isNotEmpty() }.distinct(),
             skipped = skipped,

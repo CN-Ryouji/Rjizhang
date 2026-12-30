@@ -7,6 +7,7 @@ import com.oentap.ledger.core.Settings
 import com.oentap.ledger.data.AppDatabase
 import com.oentap.ledger.transfer.import.BillParser
 import com.oentap.ledger.transfer.import.ImportAccountActivity
+import com.oentap.ledger.transfer.import.ImportEngine
 import com.oentap.ledger.transfer.import.ImportOptions
 import com.oentap.ledger.transfer.import.ImportPreviewActivity
 import com.oentap.ledger.transfer.import.ImportSession
@@ -67,27 +68,11 @@ class ImportTestReceiver : BroadcastReceiver() {
                     checkDuplicate = true
                 )
                 ImportSession.put(ImportSession.PendingImport(result = parsed, options = options))
-                val existing = runBlocking { db.accountDao().all() }.map { it.name.trim() }.toHashSet()
-                val autoDao = db.autoDao()
-                val needMapping = parsed.rows.any { row ->
-                    listOf(row.accountName, row.account2Name).any { raw ->
-                        val name = raw.trim()
-                        if (name.isEmpty() || existing.contains(name)) return@any false
-                        // 与 ImportFragment.needsAccountMapping 同口径：已保存的关联不再要求重新选择
-                        val saved = runBlocking {
-                            try {
-                                autoDao.accountMap(name)
-                            } catch (e: Exception) {
-                                null
-                            }
-                        }
-                        saved == null || saved.accountId <= 0L
-                    }
-                }
+                val needMapping = runBlocking { ImportEngine(db).needsAccountMapping(parsed, options.bookId) }
                 android.util.Log.d(
                     TAG,
                     "解析完成 rows=" + parsed.rows.size + " needMapping=" + needMapping +
-                        " accounts=" + parsed.accountNames.size + " categories=" + parsed.categoryNames.size
+                        " accounts=" + parsed.accounts.size + " categories=" + parsed.categoryNames.size
                 )
                 parsed.rows.take(8).forEach { row ->
                     android.util.Log.d(

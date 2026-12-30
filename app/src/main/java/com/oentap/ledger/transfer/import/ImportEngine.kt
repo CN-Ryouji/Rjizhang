@@ -1,6 +1,7 @@
 package com.oentap.ledger.transfer.import
 
 import android.content.Context
+import androidx.room.withTransaction
 import com.google.gson.Gson
 import com.oentap.ledger.data.AppDatabase
 import com.oentap.ledger.data.entity.AccountEntity
@@ -22,13 +23,24 @@ import java.util.UUID
  * 写 [DetailEntity]（`from = FROM_IMPORT(4)`），并按配置去重。
  *
  * 与原版的差异：
- * - 未单独实现原版「关联账户 / 关联类别」两页引导：导入前先套用自动记账账户映射与
- *   `import_type_map` 已记住规则，再按名称匹配；预览页可「记住此规则」。
+ * - XLS 以表中的账户名和本次选择为准，其余来源沿用自动记账映射。
  * - 缺失账户/分类按原版默认规则创建（账户按借入/普通分型；分类根名 导入/收入），
  *   转账/借贷小类缺失的行由 [filterResolvable] 丢弃。
  * - 导入批次存 Room `import_batch`（备份快照 v7 起一并保存）。
  */
 class ImportEngine(private val db: AppDatabase) {
+
+    suspend fun needsAccountMapping(result: ParseResult, bookId: Long): Boolean {
+        val existing = db.accountDao().all()
+        return result.accounts.any { key ->
+            if (result.autoCreateAccounts) {
+                existing.none { it.name.trim() == key.name && key.accepts(it, bookId) }
+            } else {
+                existing.none { it.name.trim() == key.name } &&
+                    runCatching { db.autoDao().accountMap(key.name)?.accountId ?: 0L }.getOrDefault(0L) <= 0L
+            }
+        }
+    }
 
     /**
      * 预览页勾「记住此规则」：把「交易描述 → 分类」写进 import_type_map
@@ -75,9 +87,19 @@ class ImportEngine(private val db: AppDatabase) {
         result: ParseResult,
         options: ImportOptions
     ): ImportResult {
+        val imported = if (result.autoCreateAccounts) {
+            db.withTransaction { saveRows(context, result, options) }
+        } else {
+            saveRows(context, result, options)
+        }
+        com.oentap.ledger.appwidget.AppWidgetRefresher.refresh()
+        return imported
+    }
+
+    private suspend fun saveRows(context: Context, result: ParseResult, options: ImportOptions): ImportResult {
         val bookId = options.bookId
         val now = System.currentTimeMillis()
-        val resolver = Resolver(db, bookId, options.accountMap)
+        val resolver = Resolver(db, bookId, options.accountMap, result.autoCreateAccounts)
 
         // 疑似重复索引：目标账本内「同一天 + 同金额 + 同收支类型」。
         // 原版 s4/a.java:339-342 命中也只打 sameImport 标记、照常进列表，绝不丢行。
@@ -113,17 +135,6 @@ class ImportEngine(private val db: AppDatabase) {
             val categoryName = row.categoryName
             val itemName = row.itemName
             try {
-                // 原版 s4.a.l() + d(str, z4)：借贷对象账户（type=7）与资金账户按行方向区分
-                val isBorrow = detailType == DetailEntity.TYPE_BORROW
-                val borrowIn = isBorrow && (itemName == "借入" || itemName == "收款")
-                val accountId = resolver.accountId(row.accountName, borrowTarget = borrowIn)
-                val account2Id = if ((detailType == DetailEntity.TYPE_TRANSFER || isBorrow) &&
-                    row.account2Name.isNotBlank()
-                ) {
-                    resolver.accountId(row.account2Name, borrowTarget = isBorrow && !borrowIn)
-                } else {
-                    0L
-                }
                 // 原版 s4/a.java:242-252：先按「交易描述」查用户记住的分类规则，
                 // 命中直接用；否则才走名称匹配 / 父分类。
                 val ruleKey = row.sourceText.ifBlank { itemName.ifBlank { categoryName } }
@@ -131,6 +142,8 @@ class ImportEngine(private val db: AppDatabase) {
                 val item = mapped ?: resolver.subCategory(detailType, categoryName, itemName)
                 // 原版 e()/l()：转账/借贷小类必须是应用内已有的，缺失时 n() 返回 null，整行不导入
                 if (item == null) return@forEach
+                val accountId = resolver.accountId(row.account)
+                val account2Id = row.secondAccount?.let { resolver.accountId(it) } ?: 0L
                 val tagIds = row.tagNames.map { resolver.tagId(it) }.filter { it > 0 }
                 // 原版 s4.a.a()：多角色且带「：金额」时恢复自定义分摊（memberAmount JSON）
                 val splits = row.memberSplits.ifEmpty { row.memberNames.map { MemberSplit(it) } }
@@ -218,6 +231,7 @@ class ImportEngine(private val db: AppDatabase) {
                 affectedAccounts.add(accountId)
                 if (account2Id > 0) affectedAccounts.add(account2Id)
             } catch (e: Exception) {
+                if (result.autoCreateAccounts) throw e
                 failed++
                 failedLines.add(if (row.lineNo > 0) "第 " + row.lineNo + " 行" else "第 " + (failedLines.size + 1) + " 条")
             }
@@ -228,11 +242,10 @@ class ImportEngine(private val db: AppDatabase) {
             try {
                 repository.recomputeAccountBalance(accountId)
             } catch (e: Exception) {
+                if (result.autoCreateAccounts) throw e
                 // 余额重算失败不影响导入本身
             }
         }
-        // 导入完成后刷新桌面小组件（原版导入结束同样调 AppWidget.b()）
-        com.oentap.ledger.appwidget.AppWidgetRefresher.refresh()
 
         val batch = ImportBatch(
             id = UUID.randomUUID().toString(),
@@ -267,11 +280,11 @@ class ImportEngine(private val db: AppDatabase) {
     private class Resolver(
         private val db: AppDatabase,
         private val bookId: Long,
-        /** 「关联账户」步骤选好的映射（账单账户名 -> 账户 id）。 */
-        private val accountMapping: Map<String, Long> = emptyMap()
+        private val accountMapping: Map<BillAccount, Long> = emptyMap(),
+        private val autoCreateAccounts: Boolean = false
     ) {
 
-        private val accountIds = HashMap<String, Long>()
+        private val accountIds = HashMap<BillAccount, Long>()
         /** detailType|名称 -> 分类四元组（一级/二级 id 与名称成对缓存，避免两者错位）。 */
         private val categoryQuads = HashMap<String, Quadruple>()
         private val tagIds = HashMap<String, Long>()
@@ -308,40 +321,23 @@ class ImportEngine(private val db: AppDatabase) {
             return loaded
         }
 
-        /**
-         * 账户名 -> 账户 id（原版 s4.a.d(str, z4)）：
-         * 先查「关联账户」映射/上次保存的映射，再按名称匹配（借入/收款对象只匹配 type=7 借贷账户，
-         * 其它账户排除 type=7），缺失按原版语义创建对应类型账户（不建默认「现金」）。
-         */
-        suspend fun accountId(name: String, borrowTarget: Boolean = false): Long {
-            val key = name.trim()
-            if (key.isEmpty()) throw IllegalArgumentException("account name empty")
-            val cacheKey = key + "|" + (if (borrowTarget) "1" else "0")
-            accountIds[cacheKey]?.let { return it }
-            accountMapping[key]?.let { mapped ->
-                if (mapped > 0L) {
-                    accountIds[cacheKey] = mapped
-                    return mapped
-                }
-            }
-            // 原版「关联账户」页会把映射写进 AutoAccountMapEntity，下次导入自动套用
-            // （a4/e.java:202-221、s4/a.java:116-171）；这里复用自动记账的同一张表。
-            val saved = runCatching { db.autoDao().accountMap(key) }.getOrNull()
-            if (saved != null && saved.accountId > 0L) {
-                accountIds[cacheKey] = saved.accountId
-                return saved.accountId
-            }
+        suspend fun accountId(key: BillAccount): Long = accountIds.getOrPut(key) {
+            require(key.name.isNotEmpty())
             val list = allAccounts()
+            val mapped = accountMapping[key] ?: if (autoCreateAccounts) null else {
+                runCatching { db.autoDao().accountMap(key.name)?.accountId }.getOrNull()
+            }
+            if (mapped != null && list.any { it.id == mapped && (!autoCreateAccounts || key.accepts(it, bookId)) }) {
+                return@getOrPut mapped
+            }
             val matched = list.firstOrNull {
-                it.name.trim() == key && ((it.type == AccountEntity.TYPE_BORROW) == borrowTarget)
+                it.name.trim() == key.name && if (autoCreateAccounts) key.accepts(it, bookId)
+                    else (it.type == AccountEntity.TYPE_BORROW) == key.borrowTarget
             }
-            if (matched != null) {
-                accountIds[cacheKey] = matched.id
-                return matched.id
-            }
+            if (matched != null) return@getOrPut matched.id
             val entity = AccountEntity(
-                name = key,
-                type = if (borrowTarget) AccountEntity.TYPE_BORROW else AccountEntity.TYPE_CASH,
+                name = key.name,
+                type = if (key.borrowTarget) AccountEntity.TYPE_BORROW else AccountEntity.TYPE_CASH,
                 balance = 0.0,
                 currency = 0,
                 order = System.currentTimeMillis(),
@@ -352,8 +348,7 @@ class ImportEngine(private val db: AppDatabase) {
             )
             val id = db.accountDao().insert(entity)
             list.add(entity.copy(id = id))
-            accountIds[cacheKey] = id
-            return id
+            id
         }
 
         /** 已记住的「交易描述 → 分类」规则（原版 ImportTypeMapEntity）；未命中返回 null。 */

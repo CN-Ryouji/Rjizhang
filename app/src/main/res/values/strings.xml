@@ -1401,12 +1401,15 @@ Documents/一点记/数据备份
     <string name="import_account_header1">账单中的账户</string>
     <string name="import_account_header2">一点记的账户</string>
     <string name="import_account_title">共识别到 %d 个账户</string>
+    <string name="import_account_create">导入时自动创建</string>
+    <string name="import_account_create_count">共 %1$d 个账户，待创建 %2$d 个</string>
+    <string name="import_borrow_target">%s（借贷对象）</string>
     <string name="import_alipay">支付宝账单</string>
     <string name="import_bill_tip_alipay">账单获取：支付宝 - 我的 - 账单 - 右上角“…” - 开具交易流水证明 - 用于个人对账（开启“展示交易对手信息”和“展示商品说明信息”）。建议将账单压缩包下载至手机解压，解压后可直接长按文件 - 发送 - 导入到一点记。</string>
     <string name="import_bill_tip_custom">点击获取后分享至电脑，请根据模板文件内的要求将数据填入模板（不要新建文件），再传回手机进行导入。</string>
     <string name="import_bill_tip_other">导入其他记账产品账单，如遇问题请点击标题栏问号按钮查看帮助文档。</string>
     <string name="import_bill_tip_wx">账单获取：微信 - 我 - 服务 - 钱包 - 账单 - 右上角“…” - 下载账单 - 用于个人对账。接收方式选择微信，下载后直接长按文件 - 发送 - 导入到一点记。</string>
-    <string name="import_bill_tip_xxjz">选择小星记账导出的 .xls 表格，导入到指定账本。</string>
+    <string name="import_bill_tip_xxjz">导入小星记账的 .xls 表格。确认导入时，缺少的账户将按原名自动创建。</string>
     <string name="import_lch">小星记账.lch</string>
     <string name="import_button_lch">选择 .lch 文件</string>
     <string name="import_bill_tip_lch">使用小星记账的 .lch 备份，预览后按原账本分别新增。加密文件需要备份密码。</string>

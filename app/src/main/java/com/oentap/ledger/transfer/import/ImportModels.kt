@@ -1,6 +1,8 @@
 package com.oentap.ledger.transfer.import
 
 import com.oentap.ledger.R
+import com.oentap.ledger.data.entity.AccountEntity
+import com.oentap.ledger.data.entity.DetailEntity
 
 /** 导入来源的序号用于保存选择，新来源放在末尾。 */
 enum class ImportSource(val titleRes: Int, val buttonRes: Int, val tipRes: Int) {
@@ -83,7 +85,24 @@ data class ParsedRow(
     val images: List<String> = emptyList(),
     /** 原文件行号（1 起，便于提示「第 N 行解析失败」）。 */
     val lineNo: Int = 0
-)
+) {
+    private val borrowIn get() = detailType == DetailEntity.TYPE_BORROW && (itemName == "借入" || itemName == "收款")
+
+    val account get() = BillAccount(accountName.trim(), borrowIn)
+    val secondAccount: BillAccount? get() {
+        if (detailType != DetailEntity.TYPE_TRANSFER && detailType != DetailEntity.TYPE_BORROW) return null
+        if (account2Name.isBlank()) return null
+        return BillAccount(account2Name.trim(), detailType == DetailEntity.TYPE_BORROW && !borrowIn)
+    }
+}
+
+/** 同名的借贷对象与资金账户应分别关联和结算。 */
+data class BillAccount(val name: String, val borrowTarget: Boolean) {
+    fun accepts(account: AccountEntity, bookId: Long): Boolean {
+        if (account.isDelete || (account.type == AccountEntity.TYPE_BORROW) != borrowTarget) return false
+        return account.books.isEmpty() || bookId in account.books
+    }
+}
 
 /**
  * 导入「疑似重复」键：同一天（00:00）+ 金额（2 位）+ 收支类型。
@@ -101,8 +120,6 @@ data class ParseResult(
     val source: ImportSource,
     val fileName: String,
     val rows: List<ParsedRow>,
-    /** 识别到的账户名（去重，用于「首次导入需关联账户」提示）。 */
-    val accountNames: List<String> = emptyList(),
     /** 识别到的分类名（去重）。 */
     val categoryNames: List<String> = emptyList(),
     /** 跳过的行数（表头、合计、无法识别等）。 */
@@ -111,6 +128,13 @@ data class ParseResult(
     val warning: String? = null
 ) {
     val isEmpty: Boolean get() = rows.isEmpty()
+    val autoCreateAccounts: Boolean get() = fileName.endsWith(".xls", ignoreCase = true)
+    val accounts: Set<BillAccount> get() = buildSet {
+        for (row in rows) {
+            if (row.accountName.isNotBlank()) add(row.account)
+            row.secondAccount?.let { add(it) }
+        }
+    }
 }
 
 /** 目标账本 / 导入选项（从导入页带到预览页）。 */
@@ -119,8 +143,8 @@ data class ImportOptions(
     val bookName: String,
     val onlySpeedingIncome: Boolean,
     val checkDuplicate: Boolean,
-    /** 「关联账户」步骤的映射：账单里的账户名 -> 小星记账账户 id（原版 ImportAccountActivity）。 */
-    val accountMap: Map<String, Long> = emptyMap()
+    /** 只包含已关联的账户，XLS 缺少的账户在确认导入后按原名创建。 */
+    val accountMap: Map<BillAccount, Long> = emptyMap()
 )
 
 /** 导入结果。 */
