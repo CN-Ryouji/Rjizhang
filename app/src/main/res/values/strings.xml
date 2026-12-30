@@ -1414,7 +1414,7 @@ Documents/一点记/数据备份
     <string name="import_bill_tip_xxjz">按账户名识别类型和图标，确认导入时按原名创建缺少的账户。</string>
     <string name="import_lch">小星记账.lch</string>
     <string name="import_button_lch">选择 .lch 文件</string>
-    <string name="import_bill_tip_lch">选取备份后自动读取，空的默认账本和默认现金账户会优先复用。</string>
+    <string name="import_bill_tip_lch">选取备份后自动读取；可在预览中选择「账单图片」文件夹或图片压缩包，一并恢复账单图片。</string>
     <string name="import_book">导入至</string>
     <string name="import_button_alipay">导入支付宝账单</string>
     <string name="import_button_custom">导入模板文件</string>

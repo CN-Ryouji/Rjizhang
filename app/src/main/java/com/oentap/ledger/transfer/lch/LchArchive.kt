@@ -18,6 +18,19 @@ internal data class LchPreview(
 ) {
     val count = books.values.sumOf { it.size }
     private val bookNames = rows["AccountBookEntity"].orEmpty().associate { it.id to it.text("name") }
+    val photoReferences by lazy {
+        books.values.asSequence().flatten()
+            .flatMap { LchPhotos.parse(it.text("img")).asSequence() }
+            .distinct()
+            .toList()
+    }
+    val localPhotoNames by lazy {
+        photoReferences.mapNotNull { LchPhotos.localName(it) }.distinct()
+    }
+    val remotePhotoCount by lazy { photoReferences.count { LchPhotos.isRemote(it) } }
+    val photoDetailCount by lazy {
+        books.values.asSequence().flatten().count { LchPhotos.parse(it.text("img")).isNotEmpty() }
+    }
     fun name(id: Long) = bookNames[id] ?: if (id == 0L) "导入账本" else "账本 $id"
 }
 

@@ -30,8 +30,19 @@ internal fun LchPreview.defaultCashSourceId(): Long? {
     return candidates.firstOrNull { it.second == "现金" }?.first ?: candidates.firstOrNull()?.first
 }
 
+internal data class LchImportResult(
+    val bookId: Long,
+    val details: Int,
+    val photos: Int,
+    val missingPhotos: Int
+)
+
 /** All source ids are local to the backup. Only newly created Room ids may be referenced. */
-internal class LchImporter(private val db: AppDatabase, private val source: LchPreview) {
+internal class LchImporter(
+    private val db: AppDatabase,
+    private val source: LchPreview,
+    private val photos: LchPhotoSink? = null
+) {
     private val imported = "lch:" + source.fingerprint
     private val now = System.currentTimeMillis()
     private val accounts = mutableMapOf<Long, Long>()
@@ -45,63 +56,94 @@ internal class LchImporter(private val db: AppDatabase, private val source: LchP
         if (db.appConfigDao().get(imported) != null) throw ImportProblem("这份备份已经导入过了。")
     }
 
-    suspend fun save(): Long = db.withTransaction {
-        ensureNew()
-        val books = mutableListOf<Long>()
-        val byAccount = mutableMapOf<Long, MutableList<DetailEntity>>()
-        val currentBooks = db.accountBookDao().all()
-        val names = currentBooks.mapTo(mutableListOf()) { it.name }
-        var reusableBook = reusableDefaultBook(currentBooks)
-        defaultAccountSourceId = source.defaultCashSourceId()
-        defaultAccountId = defaultAccountSourceId?.let { unusedDefaultAccount()?.id }
-        for ((oldBook, rows) in source.books) {
-            val old = lookup("AccountBookEntity", oldBook)
-            val original = source.name(oldBook)
-            val reuse = reusableBook
-            if (reuse != null) {
-                reusableBook = null
-                names.remove(reuse.name)
-            }
-            var name = original
-            var number = 1
-            while (name in names) name = "$original · 导入 "+ number++
-            names.add(name)
-            val bookId = if (reuse == null) {
-                db.accountBookDao().insert(AccountBookEntity(name = name, icon = "home0", useCount = 1,
-                    order = now + books.size, currency = old?.int("currency") ?: 0,
-                    monthStart = (old?.int("monthStart") ?: 1).coerceIn(1, 28),
-                    detailCount = rows.size.toLong()))
-            } else {
-                db.accountBookDao().update(reuse.copy(name = name, icon = "home0", useCount = 1,
-                    order = now + books.size, currency = old?.int("currency") ?: 0,
-                    monthStart = (old?.int("monthStart") ?: 1).coerceIn(1, 28),
-                    detailCount = rows.size.toLong(), isHide = false, disable = false))
-                reuse.id
-            }
-            books.add(bookId)
-            val target = TargetBook(bookId)
-            target.prepare()
-            val ids = rows.map { row ->
-                val detail = target.convert(row)
-                if (detail.accountId != 0L) byAccount.getOrPut(detail.accountId) { mutableListOf() }.add(detail)
-                if (detail.account2Id != 0L && detail.account2Id != detail.accountId) {
-                    byAccount.getOrPut(detail.account2Id) { mutableListOf() }.add(detail)
+    suspend fun save(): LchImportResult {
+        try {
+            ensureNew()
+            val images = prepareImages()
+            return db.withTransaction {
+                ensureNew()
+                val books = mutableListOf<Long>()
+                val byAccount = mutableMapOf<Long, MutableList<DetailEntity>>()
+                val currentBooks = db.accountBookDao().all()
+                val names = currentBooks.mapTo(mutableListOf()) { it.name }
+                var reusableBook = reusableDefaultBook(currentBooks)
+                defaultAccountSourceId = source.defaultCashSourceId()
+                defaultAccountId = defaultAccountSourceId?.let { unusedDefaultAccount()?.id }
+                for ((oldBook, rows) in source.books) {
+                    val old = lookup("AccountBookEntity", oldBook)
+                    val original = source.name(oldBook)
+                    val reuse = reusableBook
+                    if (reuse != null) {
+                        reusableBook = null
+                        names.remove(reuse.name)
+                    }
+                    var name = original
+                    var number = 1
+                    while (name in names) name = "$original · 导入 "+ number++
+                    names.add(name)
+                    val bookId = if (reuse == null) {
+                        db.accountBookDao().insert(AccountBookEntity(name = name, icon = "home0", useCount = 1,
+                            order = now + books.size, currency = old?.int("currency") ?: 0,
+                            monthStart = (old?.int("monthStart") ?: 1).coerceIn(1, 28),
+                            detailCount = rows.size.toLong()))
+                    } else {
+                        db.accountBookDao().update(reuse.copy(name = name, icon = "home0", useCount = 1,
+                            order = now + books.size, currency = old?.int("currency") ?: 0,
+                            monthStart = (old?.int("monthStart") ?: 1).coerceIn(1, 28),
+                            detailCount = rows.size.toLong(), isHide = false, disable = false))
+                        reuse.id
+                    }
+                    books.add(bookId)
+                    val target = TargetBook(bookId)
+                    target.prepare()
+                    val ids = rows.map { row ->
+                        val detail = target.convert(row, images[row.id])
+                        if (detail.accountId != 0L) byAccount.getOrPut(detail.accountId) { mutableListOf() }.add(detail)
+                        if (detail.account2Id != 0L && detail.account2Id != detail.accountId) {
+                            byAccount.getOrPut(detail.account2Id) { mutableListOf() }.add(detail)
+                        }
+                        db.detailDao().insert(detail)
+                    }
+                    target.seedCategories()
+                    db.importBatchDao().put(ImportBatchEntity(id = "$imported:$oldBook", title = "$name · .lch",
+                        time = now, sourceName = com.oentap.ledger.transfer.import.ImportSource.LCH.name,
+                        count = ids.size, bookId = bookId, detailIds = ids.joinToString(",")))
                 }
-                db.detailDao().insert(detail)
+                for (id in accounts.values) {
+                    val entity = requireNotNull(db.accountDao().find(id))
+                    entity.books = accountBooks.getValue(id).toList()
+                    entity.balance = AccountRepository.balanceOf(id, byAccount[id].orEmpty())
+                    db.accountDao().update(entity)
+                }
+                db.appConfigDao().put(AppConfigEntity(imported, books.joinToString(",")))
+                LchImportResult(
+                    bookId = books.first(),
+                    details = source.count,
+                    photos = photos?.imported ?: 0,
+                    missingPhotos = photos?.missing ?: 0
+                )
             }
-            target.seedCategories()
-            db.importBatchDao().put(ImportBatchEntity(id = "$imported:$oldBook", title = "$name · .lch",
-                time = now, sourceName = com.oentap.ledger.transfer.import.ImportSource.LCH.name,
-                count = ids.size, bookId = bookId, detailIds = ids.joinToString(",")))
+        } catch (t: Throwable) {
+            photos?.rollback()
+            throw t
         }
-        for (id in accounts.values) {
-            val entity = requireNotNull(db.accountDao().find(id))
-            entity.books = accountBooks.getValue(id).toList()
-            entity.balance = AccountRepository.balanceOf(id, byAccount[id].orEmpty())
-            db.accountDao().update(entity)
+    }
+
+    private fun prepareImages(): Map<Long, String?> {
+        val prepared = HashMap<Long, String?>()
+        for (rows in source.books.values) {
+            for (row in rows) {
+                val refs = LchPhotos.parse(row.text("img"))
+                if (refs.isEmpty()) continue
+                val mapped = if (photos != null) {
+                    photos.map(refs)
+                } else {
+                    refs.filter { LchPhotos.isRemote(it) }
+                }
+                prepared[row.id] = LchPhotos.encode(mapped)
+            }
         }
-        db.appConfigDao().put(AppConfigEntity(imported, books.joinToString(",")))
-        books.first()
+        return prepared
     }
 
     private suspend fun reusableDefaultBook(books: List<AccountBookEntity>): AccountBookEntity? {
@@ -182,7 +224,7 @@ internal class LchImporter(private val db: AppDatabase, private val source: LchP
             }
         }
 
-        suspend fun convert(row: LchRow): DetailEntity {
+        suspend fun convert(row: LchRow, img: String?): DetailEntity {
             val type = row.int("detailType")
             val parent = lookup("TypeEntity", row.long("typeId"))
             val typeName = row.text("typeName") ?: parent?.text("name") ?: listOf("其他支出", "收入", "转账", "借贷", "系统")[type]
@@ -216,7 +258,8 @@ internal class LchImporter(private val db: AppDatabase, private val source: LchP
                 currency = row.int("currency"), currencyAmount = row.amount("currencyAmount"),
                 currencyRate = row.amount("currencyRate").toFloat(), baseCurrency = row.int("baseCurrency"),
                 baseCurrencyAmount = row.amount("baseCurrencyAmount"), balanceAmount = row.amount("balanceAmount"),
-                remark = row.text("remark"), tagName = row.text("tagName"), tagIds = tagIds, memberIds = memberIds,
+                remark = row.text("remark"), img = img, tagName = row.text("tagName"),
+                tagIds = tagIds, memberIds = memberIds,
                 shopName = shopName, shopId = shopId, from = DetailEntity.FROM_IMPORT,
                 isReimbursement = row.flag("isReimbursement"), bx = row.int("bx"), bxAmount = row.amount("bxAmount"),
                 bxCurrencyAmount = row.amount("bxCurrencyAmount"), refundAmount = row.amount("refundAmount"),

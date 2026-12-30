@@ -60,7 +60,11 @@ object DetailPhotoStore {
                     array?.filter { it.isNotBlank() }?.toMutableList() ?: mutableListOf()
                 }
                 text.startsWith("{") -> {
-                    val array = JsonParser.parseString(text).asJsonObject.getAsJsonArray("s")
+                    val obj = JsonParser.parseString(text).asJsonObject
+                    val array = sequenceOf("s", "f1845s")
+                        .mapNotNull { key -> obj.get(key)?.takeIf { it.isJsonArray }?.asJsonArray }
+                        .firstOrNull()
+                        ?: obj.entrySet().firstOrNull { it.value.isJsonArray }?.value?.asJsonArray
                         ?: return mutableListOf()
                     array.mapNotNull { if (it.isJsonPrimitive) it.asString else null }
                         .filter { it.isNotBlank() }
