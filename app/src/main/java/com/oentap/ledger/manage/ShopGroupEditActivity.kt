@@ -6,7 +6,7 @@ import com.oentap.ledger.R
 import com.oentap.ledger.data.AppDatabase
 import com.oentap.ledger.data.entity.ShopGroupEntity
 
-/** 商家分组编辑（原版 setting.shop.ShopGroupEditActivity，复用 tag_group_edit_activity.xml）。 */
+/** 商家分组编辑（原版 setting.shop.ShopGroupEditActivity）。 */
 class ShopGroupEditActivity : GroupNameEditActivity() {
 
     override val createTitleRes: Int = R.string.detail_tag_group_add

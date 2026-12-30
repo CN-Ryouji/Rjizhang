@@ -100,16 +100,16 @@
         <activity android:name="com.oentap.ledger.setting.BxSettingActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/setting_bx" />
         <activity android:name="com.oentap.ledger.setting.LinkSettingActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/setting_link" />
         <activity android:name="com.oentap.ledger.manage.CategoryManageActivity" android:exported="false" android:screenOrientation="portrait" />
-        <activity android:name="com.oentap.ledger.manage.CategoryEditActivity" android:exported="false" android:screenOrientation="portrait" android:windowSoftInputMode="adjustNothing" />
+        <activity android:name="com.oentap.ledger.manage.CategoryEditActivity" android:exported="false" android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize" />
         <activity android:name="com.oentap.ledger.manage.BigTypeSelectActivity" android:exported="false" android:screenOrientation="portrait" />
         <activity android:name="com.oentap.ledger.manage.SubCategoryManageActivity" android:exported="false" android:screenOrientation="portrait" />
-        <activity android:name="com.oentap.ledger.manage.SubCategoryEditActivity" android:exported="false" android:screenOrientation="portrait" android:windowSoftInputMode="adjustNothing" />
+        <activity android:name="com.oentap.ledger.manage.SubCategoryEditActivity" android:exported="false" android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize" />
         <activity android:name="com.oentap.ledger.manage.TagManageActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/setting_tag" />
         <activity android:name="com.oentap.ledger.manage.TagEditActivity" android:exported="false" android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize" />
-        <activity android:name="com.oentap.ledger.manage.TagGroupEditActivity" android:exported="false" android:screenOrientation="portrait" android:windowSoftInputMode="adjustNothing" />
+        <activity android:name="com.oentap.ledger.manage.TagGroupEditActivity" android:exported="false" android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize" />
         <activity android:name="com.oentap.ledger.manage.ShopManageActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/setting_shop" />
-        <activity android:name="com.oentap.ledger.manage.ShopEditActivity" android:exported="false" android:screenOrientation="portrait" android:windowSoftInputMode="adjustNothing" />
-        <activity android:name="com.oentap.ledger.manage.ShopGroupEditActivity" android:exported="false" android:screenOrientation="portrait" android:windowSoftInputMode="adjustNothing" />
+        <activity android:name="com.oentap.ledger.manage.ShopEditActivity" android:exported="false" android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize" />
+        <activity android:name="com.oentap.ledger.manage.ShopGroupEditActivity" android:exported="false" android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize" />
         <activity android:name="com.oentap.ledger.manage.MemberManageActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/setting_member" />
         <activity android:name="com.oentap.ledger.manage.MemberEditActivity" android:exported="false" android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize" />
         <activity android:name="com.oentap.ledger.manage.BookManageActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/book_title" />
@@ -268,7 +268,7 @@
         <activity android:name="com.oentap.ledger.bx.PreActivity" android:exported="false" android:label="@string/pre_title" android:screenOrientation="portrait" />
         <activity android:name="com.oentap.ledger.bx.PreConfirmActivity" android:exported="false" android:label="@string/pre_income_confirm" android:screenOrientation="portrait" />
         <activity android:name="com.oentap.ledger.misc.CurrencyManageActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/currency_label" />
-        <activity android:name="com.oentap.ledger.misc.CurrencyEditActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/currency_edit_label" />
+        <activity android:name="com.oentap.ledger.misc.CurrencyEditActivity" android:exported="false" android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize" android:label="@string/currency_edit_label" />
         <activity android:name="com.oentap.ledger.misc.DetailCalendarActivity" android:exported="false" android:screenOrientation="portrait" />
         <activity android:name="com.oentap.ledger.misc.DetailPhotoActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/setting_item_show_image" />
         <activity android:name="com.oentap.ledger.detail.extra.DetailRefundActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/detail_refund" />

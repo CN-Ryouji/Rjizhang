@@ -12,10 +12,8 @@ import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.oentap.ledger.R
-import com.oentap.ledger.core.base.XxActivity
 import com.oentap.ledger.data.AppDatabase
 import com.oentap.ledger.data.entity.CategoryEntity
-import com.oentap.ledger.databinding.DetailTypeManageActivityBinding
 import com.oentap.ledger.databinding.DetailTypeManageListAddItem2Binding
 import com.oentap.ledger.databinding.DetailTypeManageListItemBinding
 import kotlinx.coroutines.launch
@@ -26,9 +24,9 @@ import kotlinx.coroutines.launch
  * 整页列出该维度下的全部一级分类，列表末尾是「新增大类」；选中返回分类 id，新增后直接刷新本页列表。
  * 原版：initView 只显示 rv_item（隐藏 rv_group）并设置标题 detail_select_big_type_title_income/_speeding。
  */
-class BigTypeSelectActivity : XxActivity() {
+class BigTypeSelectActivity : ManageActivity() {
 
-    private lateinit var binding: DetailTypeManageActivityBinding
+    override val searchable = false
     private var detailType = 0
     private var bookId = 0L
 
@@ -51,25 +49,14 @@ class BigTypeSelectActivity : XxActivity() {
         }
     }
 
-    override fun initContentView() {
-        binding = DetailTypeManageActivityBinding.inflate(layoutInflater)
-        setContentView(binding.root)
-    }
-
-    override fun initView(savedInstanceState: Bundle?) {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
         detailType = intent.getIntExtra(EXTRA_DETAIL_TYPE, 0)
         bookId = intent.getLongExtra(EXTRA_BOOK_ID, 0L).takeIf { it > 0 } ?: manageBookId(this)
-        // 原版 initView：getSupportActionBar().setTitle(detail_select_big_type_title_income/_speeding)
-        setActionBarTitle(
-            getString(
-                if (detailType == 1) R.string.detail_select_big_type_title_income
-                else R.string.detail_select_big_type_title_speeding
-            )
+        pageTitle = getString(
+            if (detailType == 1) R.string.detail_select_big_type_title_income
+            else R.string.detail_select_big_type_title_speeding
         )
-        binding.tvEditTip.visibility = View.GONE
-        binding.tvCommonly.visibility = View.GONE
-        binding.rvGroup.visibility = View.GONE
-        binding.layoutEdit.root.visibility = View.GONE
         binding.rvItem.layoutManager = LinearLayoutManager(this)
         binding.rvItem.setHasFixedSize(true)
         adapter = BigTypeAdapter()

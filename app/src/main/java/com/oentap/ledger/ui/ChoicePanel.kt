@@ -172,7 +172,7 @@ internal fun Context.chooseMany(title: CharSequence, options: List<CharSequence>
 }
 
 @Composable
-internal fun PickerSearch(title: String, query: String, update: (String) -> Unit) {
+internal fun PickerSearch(title: String, query: String, fieldModifier: Modifier = Modifier, update: (String) -> Unit) {
     val colors = MiuixTheme.colorScheme
     Row(Modifier.fillMaxWidth().padding(bottom = 10.dp).background(colors.surfaceContainer, CircleShape)
         .padding(horizontal = 15.dp), verticalAlignment = Alignment.CenterVertically,
@@ -180,7 +180,7 @@ internal fun PickerSearch(title: String, query: String, update: (String) -> Unit
         Icon(painterResource(R.drawable.ot_search), null, Modifier.size(19.dp), tint = colors.onSurfaceVariantSummary)
         BasicTextField(value = query, onValueChange = update, singleLine = true,
             textStyle = TextStyle(fontSize = 16.sp, color = colors.onSurface), cursorBrush = SolidColor(colors.primary),
-            modifier = Modifier.weight(1f).padding(vertical = 13.dp), decorationBox = { field ->
+            modifier = fieldModifier.weight(1f).padding(vertical = 13.dp), decorationBox = { field ->
                 Box {
                     if (query.isEmpty()) Text("搜索$title", color = colors.onSurfaceVariantSummary, fontSize = 15.sp)
                     field()

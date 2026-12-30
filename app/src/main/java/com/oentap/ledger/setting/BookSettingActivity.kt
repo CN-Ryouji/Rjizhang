@@ -1,118 +1,133 @@
 package com.oentap.ledger.setting
 
-import com.oentap.ledger.ui.Choice
-import com.oentap.ledger.ui.ChoicePanel
-import com.oentap.ledger.ui.showLedgerPicker
-import com.oentap.ledger.misc.CurrencyManageActivity
-import android.os.Bundle
-import android.view.View
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
 import com.oentap.ledger.R
 import com.oentap.ledger.core.Settings
-import com.oentap.ledger.core.base.XxSettingActivity
 import com.oentap.ledger.data.AppDatabase
-import com.oentap.ledger.extra.ExtraCurrencyTable
 import com.oentap.ledger.extra.ExtraCurrency
+import com.oentap.ledger.extra.ExtraCurrencyTable
+import com.oentap.ledger.manage.CategoryManageActivity
+import com.oentap.ledger.manage.MemberManageActivity
+import com.oentap.ledger.manage.ShopManageActivity
+import com.oentap.ledger.manage.TagManageActivity
+import com.oentap.ledger.manage.forBook
+import com.oentap.ledger.misc.CurrencyManageActivity
 import com.oentap.ledger.misc.CurrencySupport
-import com.oentap.ledger.databinding.SettingBookActivityBinding
+import com.oentap.ledger.ui.Choice
+import com.oentap.ledger.ui.ChoicePanel
+import com.oentap.ledger.ui.GlassPage
+import com.oentap.ledger.ui.MenuGlyph
+import com.oentap.ledger.ui.showLedgerPicker
 import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/**
- * 账本管理（原版 com.cxincx.xxjz.setting.SettingBookActivity，布局 setting_book_activity.xml）。
- *
- * 原版行为：
- * - 5 个类别维度各显示该类别的条数（onStart 刷新），点击进入类别管理；
- * - 标签 / 角色 / 商家显示条数，点击进入对应管理页；功能关闭时整行隐藏；
- * - 本位币显示当前账本币种，点击在选择器里切换（多币种关闭时提示开通路径）。
- */
-class BookSettingActivity : XxSettingActivity() {
-
-    private lateinit var binding: SettingBookActivityBinding
+class BookSettingActivity : GlassPage() {
     private val settings by lazy { Settings.get(this) }
     private val database by lazy { AppDatabase.get(this) }
-
-    override fun initContentView() {
-        binding = SettingBookActivityBinding.inflate(layoutInflater)
-        setContentView(binding.root)
-    }
-
-    override fun initView(savedInstanceState: Bundle?) {
-        toolbar.title = getString(R.string.setting_book)
-
-        // 类别管理（原版 TypeManageActivity，按 detailType 区分支出/收入/转账/借贷/系统）
-        binding.tvSpeedingType.setOnClickListener { openTypeManage(0) }
-        binding.tvIncomeType.setOnClickListener { openTypeManage(1) }
-        binding.tvTransferType.setOnClickListener { openTypeManage(2) }
-        binding.tvBorrowType.setOnClickListener { openTypeManage(3) }
-        binding.tvSystemType.setOnClickListener { openTypeManage(4) }
-
-        binding.tvTag.setOnClickListener {
-            SettingNav.open(this, "com.oentap.ledger.manage.TagManageActivity")
-        }
-        binding.tvMember.setOnClickListener {
-            SettingNav.open(this, "com.oentap.ledger.manage.MemberManageActivity")
-        }
-        binding.tvShop.setOnClickListener {
-            SettingNav.open(this, "com.oentap.ledger.manage.ShopManageActivity")
-        }
-        binding.tvBaseCurrency.setOnClickListener { pickBaseCurrency() }
-
-        // 原版 initView：多账本/标签/角色/商家功能关闭时整行隐藏
-        binding.tvShop.visibility = if (settings.showShop) View.VISIBLE else View.GONE
-        binding.tvMember.visibility = if (settings.showMember) View.VISIBLE else View.GONE
-        binding.tvTag.visibility = if (settings.showTag) View.VISIBLE else View.GONE
-    }
+    private var counts by mutableStateOf(BookCounts())
+    private var currencyName by mutableStateOf("")
 
     override fun onStart() {
         super.onStart()
-        // 原版 onStart -> updateDataCountChanged()
-        lifecycleScope.launch { loadCounts() }
+        lifecycleScope.launch { refresh() }
     }
 
-    private fun openTypeManage(detailType: Int) {
-        SettingNav.openWith(
-            this,
-            Bundle().apply {
-                putInt("detail_type", detailType)
-                putLong("book_id", settings.currentBookId)
-            },
-            "com.oentap.ledger.manage.CategoryManageActivity"
-        )
-    }
-
-    // ---------------- 数据 ----------------
-
-    private suspend fun loadCounts() {
+    @Composable
+    override fun Content() {
+        val group = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp)
+        val blue = Color(0xFF2975F4)
+        val iris = Color(0xFF7764DF)
+        val teal = Color(0xFF0DA38B)
+        val coral = Color(0xFFEB704F)
+        val slate = Color(0xFF607493)
         val bookId = settings.currentBookId
-        // 类别条数（原版 c3.q.M(detailType)）
-        binding.tvSpeedingType.setText(database.categoryDao().list(0).size.toString())
-        binding.tvIncomeType.setText(database.categoryDao().list(1).size.toString())
-        binding.tvTransferType.setText(database.categoryDao().list(2).size.toString())
-        binding.tvBorrowType.setText(database.categoryDao().list(3).size.toString())
-        binding.tvSystemType.setText(database.categoryDao().list(4).size.toString())
-
-        // 标签 / 商家 / 角色（原版按 bookId + isDelete 过滤）
-        val tagCount = database.tagDao().all().count { it.bookId == bookId }
-        val shopCount = database.shopDao().all().count { it.bookId == bookId }
-        val memberCount = database.memberDao().all().count { it.bookId == bookId }
-        binding.tvTag.setText(tagCount.toString())
-        binding.tvShop.setText(shopCount.toString())
-        binding.tvMember.setText(memberCount.toString())
-
-        updateBaseCurrencyText()
+        Page(getString(R.string.setting_book)) {
+            item {
+                SmallTitle("类别管理")
+                Card(group) {
+                    Entry("支出", R.drawable.ot_expense, coral, counts.categories[0]) { openCategory(0) }
+                    Entry("收入", R.drawable.ot_income, teal, counts.categories[1]) { openCategory(1) }
+                    Entry("转账", R.drawable.ot_swap, blue, counts.categories[2]) { openCategory(2) }
+                    Entry("借贷", R.drawable.ot_loan, iris, counts.categories[3]) { openCategory(3) }
+                    Entry("系统", R.drawable.ot_grid, slate, counts.categories[4]) { openCategory(4) }
+                }
+            }
+            if (settings.showTag || settings.showMember || settings.showShop) {
+                item {
+                    SmallTitle("记账信息")
+                    Card(group) {
+                        if (settings.showTag) Entry("标签", R.drawable.ot_tag, iris, counts.tags) {
+                            startActivity(TagManageActivity.create(this@BookSettingActivity, bookId))
+                        }
+                        if (settings.showMember) Entry("角色", R.drawable.ic_member_outline, blue, counts.members) {
+                            startActivity(MemberManageActivity.create(this@BookSettingActivity, bookId))
+                        }
+                        if (settings.showShop) Entry("商家", R.drawable.ot_store, teal, counts.shops) {
+                            startActivity(ShopManageActivity.create(this@BookSettingActivity, bookId))
+                        }
+                    }
+                }
+            }
+            item {
+                SmallTitle("账本币种")
+                Card(group) {
+                    Entry("本位币", R.drawable.ot_coin, coral, currencyName, ::pickBaseCurrency)
+                }
+            }
+        }
     }
 
-    private suspend fun updateBaseCurrencyText() {
-        val book = database.accountBookDao().find(settings.currentBookId)
-        val table = ExtraCurrencyTable.load(database, settings)
-        val currencyId = book?.currency ?: 0
-        binding.tvBaseCurrency.setText(table.nameOf(currencyId))
+    @Composable
+    private fun Entry(title: String, icon: Int, accent: Color, value: String, onClick: () -> Unit) {
+        ArrowPreference(title = title, startAction = { MenuGlyph(icon, accent) }, endActions = {
+            Text(value, Modifier.widthIn(max = 150.dp).padding(end = 6.dp), fontSize = 15.sp,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }, onClick = onClick)
     }
 
-    // ---------------- 本位币 ----------------
+    private fun openCategory(type: Int) {
+        startActivity(CategoryManageActivity.create(this, type, settings.currentBookId))
+    }
+
+    private data class BookCounts(
+        val categories: List<String> = List(5) { "" },
+        val tags: String = "",
+        val members: String = "",
+        val shops: String = ""
+    )
+
+    private suspend fun refresh() {
+        val bookId = settings.currentBookId
+        // 每类使用对应管理页的账本过滤条件，兼容早期未分账本的数据。
+        val categories = database.categoryDao().all().groupBy { it.detailType }
+        counts = BookCounts(
+            categories = List(5) { type ->
+                categories[type].orEmpty().forBook(bookId) { it.bookId }.size.toString()
+            },
+            tags = database.tagDao().all().count { it.bookId == bookId || it.bookId == 0L }.toString(),
+            members = database.memberDao().all().forBook(bookId) { it.bookId }.size.toString(),
+            shops = database.shopDao().all().count { it.bookId == bookId || it.bookId == 0L }.toString()
+        )
+        val book = database.accountBookDao().find(bookId)
+        currencyName = ExtraCurrencyTable.load(database, settings).nameOf(book?.currency ?: 0)
+    }
 
     private fun pickBaseCurrency() {
-        // 原版 t0 case 0：多币种功能关闭时提示开通路径
         if (!settings.showCurrency) {
             SettingNav.toast(this, getString(R.string.home_currency_no_open_tip))
             return
@@ -125,7 +140,6 @@ class BookSettingActivity : XxSettingActivity() {
             val enabled = database.currencyDao().all()
                 .filter { it.use && !it.isDelete }
                 .sortedBy { it.order }
-            // 原版 setting.currency.c.l()：本位币置顶，本位币不是人民币时人民币插在其后，再跟启用币种
             val rows = LinkedHashMap<Int, ExtraCurrency>()
             val base = table.entity(book.currency)
             rows[base.id] = base
@@ -141,14 +155,12 @@ class BookSettingActivity : XxSettingActivity() {
                     val chosen = ids.single().toInt()
                     if (chosen != book.currency) {
                         lifecycleScope.launch {
-                            showLoadingDialog(R.string.doing)
                             val entity = database.accountBookDao().find(bookId)
                             if (entity != null) {
                                 entity.currency = chosen
                                 database.accountBookDao().update(entity)
                             }
-                            dismissLoadingDialog()
-                            updateBaseCurrencyText()
+                            currencyName = table.nameOf(chosen)
                         }
                     }
                 }

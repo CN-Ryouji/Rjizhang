@@ -3,49 +3,42 @@ package com.oentap.ledger.manage
 import com.oentap.ledger.ui.showLedgerMessage
 import android.content.Context
 import android.content.Intent
-import android.graphics.Color
 import android.os.Bundle
 import android.view.LayoutInflater
-import android.view.Menu
 import android.view.View
 import android.view.ViewGroup
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.oentap.ledger.R
-import com.oentap.ledger.core.base.XxActivity
 import com.oentap.ledger.core.widget.WidgetUtils
 import com.oentap.ledger.data.AppDatabase
 import com.oentap.ledger.data.entity.ShopEntity
 import com.oentap.ledger.data.entity.ShopGroupEntity
-import com.oentap.ledger.databinding.DetailShopActivityBinding
 import com.oentap.ledger.databinding.DetailShopListItemBinding
 import com.oentap.ledger.databinding.DetailTypeManageListAddItem2Binding
 import com.oentap.ledger.databinding.DetailTypeManageTypeListItemBinding
 import kotlinx.coroutines.launch
 
 /**
- * 商家管理（原版 setting.shop.ShopManageActivity，布局 detail_shop_activity.xml）：
+ * 商家管理（原版 setting.shop.ShopManageActivity）：
  * 左侧商家分组 + 右侧商家，点击切换/编辑、长按拖动排序、末尾「新增商家」项。
  *
  * 与原版对齐的部分：
- * * 右上角搜索菜单 activity_menu_base_manage（搜商家，搜索时隐藏分组列）；
+ * * 搜索由 ManageActivity 提供。
  * * 商家操作弹窗 type_manage_item_action（批量操作 / 编辑 / 删除），分组操作弹窗 type_manage_group_action；
  * * 批量模式（detail_type_batch_edit_layout）：全选、计数、跨账本复制、分组、删除，返回键退出。
  */
-class ShopManageActivity : XxActivity() {
+class ShopManageActivity : ManageActivity() {
 
-    private lateinit var binding: DetailShopActivityBinding
     private lateinit var groupAdapter: GroupAdapter
     private lateinit var childAdapter: ChildAdapter
     private lateinit var batchBar: ManageBatchBar
 
     private var bookId = 0L
     private var selectedIndex = 0
-    private var keyword = ""
     /** 新建分组后回到本页要选中最后一项（原版用 setInitTypeId 精确选中新分组）。 */
     private var selectLastAfterReload = false
-    private var batchMode = false
 
     /** 转移模式（原版 BaseManageActivity.mMoveMode）：0=无、1=转移、2=转移成功后删除源。 */
     private var transferMode = ManageTransfer.MODE_NONE
@@ -58,14 +51,11 @@ class ShopManageActivity : XxActivity() {
     /** 当前账本下所有商家（搜索与「整组选择」用，跨分组）。 */
     private val allShops = mutableListOf<ShopEntity>()
 
-    override fun initContentView() {
-        binding = DetailShopActivityBinding.inflate(layoutInflater)
-        setContentView(binding.root)
-    }
-
-    override fun initView(savedInstanceState: Bundle?) {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
         bookId = intent.getLongExtra(EXTRA_BOOK_ID, 0L).takeIf { it > 0 } ?: manageBookId(this)
-        setActionBarTitle(R.string.setting_shop)
+        pageTitle = getString(R.string.setting_shop)
+        binding.tvEditTip.setText(R.string.setting_shop_manage_tip)
         binding.tvEditTip.autoVisibility("show_shop_manage_tip")
         setupLists()
         batchBar = ManageBatchBar(
@@ -77,32 +67,13 @@ class ShopManageActivity : XxActivity() {
         )
     }
 
-    override fun onCreateOptionsMenu(menu: Menu): Boolean {
-        menuInflater.inflate(R.menu.activity_menu_base_manage, menu)
-        menu.setupManageSearch { text ->
-            keyword = text
-            applyFilter()
-        }
-        return true
+    override fun exitMode() {
+        if (transferMode != ManageTransfer.MODE_NONE) exitTransfer() else exitBatch()
     }
-
-    override fun onBackPressedCompat(): Boolean {
-        if (transferMode != ManageTransfer.MODE_NONE) {
-            exitTransfer()
-            return true
-        }
-        if (batchMode) {
-            exitBatch()
-            return true
-        }
-        return false
-    }
-
-    override fun getAppBarLiftTargetView(view: View?): View = binding.rvItem
 
     override fun onResume() {
         super.onResume()
-        if (::binding.isInitialized) lifecycleScope.launch { reload() }
+        lifecycleScope.launch { reload() }
     }
 
     private fun setupLists() {
@@ -110,6 +81,7 @@ class ShopManageActivity : XxActivity() {
         childAdapter = ChildAdapter()
         binding.rvGroup.layoutManager = LinearLayoutManager(this)
         binding.rvGroup.adapter = groupAdapter
+        binding.rvGroup.visibility = View.VISIBLE
         binding.rvItem.layoutManager = LinearLayoutManager(this)
         binding.rvItem.adapter = childAdapter
         ManageDrag.attach(binding.rvGroup, canDrag = { canDrag() && it < groups.size }) { from, to ->
@@ -150,7 +122,7 @@ class ShopManageActivity : XxActivity() {
     }
 
     /** 按当前搜索词/选中分组重算右侧列表。 */
-    private fun applyFilter() {
+    override fun applyFilter() {
         shops.clear()
         if (keyword.isBlank()) {
             val groupId = groups.getOrNull(selectedIndex)?.id
@@ -305,7 +277,7 @@ class ShopManageActivity : XxActivity() {
     private fun startTransfer(shop: ShopEntity, deleteSource: Boolean = false) {
         transferSource = shop
         transferMode = if (deleteSource) ManageTransfer.MODE_MOVE_DELETE else ManageTransfer.MODE_MOVE
-        toolbar.subtitle = ManageTransfer.moveTip(this, shop.name)
+        transferTip = ManageTransfer.moveTip(this, shop.name)
     }
 
     /** 原版 moveChildItemDetail：确认框里可勾「转移成功后删除【源】」。 */
@@ -338,7 +310,7 @@ class ShopManageActivity : XxActivity() {
     private fun exitTransfer() {
         transferSource = null
         transferMode = ManageTransfer.MODE_NONE
-        toolbar.subtitle = null
+        transferTip = null
     }
 
     private fun deleteGroup(group: ShopGroupEntity) {
@@ -522,9 +494,7 @@ class ShopManageActivity : XxActivity() {
                     holder.binding.ckb.visibility = View.GONE
                     holder.binding.imgIcon.visibility = if (selected) View.VISIBLE else View.INVISIBLE
                 }
-                holder.binding.root.setBackgroundColor(
-                    if (selected) WidgetUtils.colorSurfaceContainerLow(context) else Color.TRANSPARENT
-                )
+                holder.binding.root.isSelected = selected
                 holder.binding.root.setOnClickListener {
                     val index = holder.bindingAdapterPosition
                     if (index != RecyclerView.NO_POSITION) onGroupClick(index)

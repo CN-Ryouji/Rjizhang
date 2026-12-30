@@ -15,8 +15,12 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
-import com.oentap.ledger.core.base.XxActivity
+import com.oentap.ledger.core.base.BaseActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -29,13 +33,22 @@ import java.io.FileOutputStream
  * 入参：来源 Uri + 输出文件路径；用户拖动/拉伸裁剪框后点「完成」，
  * 按裁剪区域切图并压缩写入输出文件，返回结果给调用方。
  */
-class PhotoCropActivity : XxActivity() {
+class PhotoCropActivity : BaseActivity() {
 
     private lateinit var cropView: CropImageView
     private var outputPath: String = ""
 
     override fun initContentView() {
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        enableEdgeToEdge(SystemBarStyle.dark(Color.BLACK), SystemBarStyle.dark(Color.BLACK))
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.BLACK)
+        }
+        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            insets
+        }
         // 顶栏：取消 | 标题 | 完成
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL

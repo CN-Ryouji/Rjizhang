@@ -7,17 +7,25 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import androidx.room.withTransaction
 import com.oentap.ledger.R
-import com.oentap.ledger.core.base.XxActivity
-import com.oentap.ledger.core.util.CategoryIcon
 import com.oentap.ledger.data.AppDatabase
-import com.oentap.ledger.data.entity.CategoryEntity
 import com.oentap.ledger.data.entity.SubCategoryEntity
 import com.oentap.ledger.databinding.DetailTypeCommonlyActivityBinding
 import com.oentap.ledger.databinding.DetailTypeManageListItemBinding
+import com.oentap.ledger.manage.bindSubCategoryRow
+import com.oentap.ledger.manage.forBook
+import com.oentap.ledger.ui.GlassPage
 import kotlinx.coroutines.launch
 
 /**
@@ -30,42 +38,35 @@ import kotlinx.coroutines.launch
  * - 点右侧星标 → 取消常用（commonlyOrder = 0）；
  * - 返回时若改动过，setResult(RESULT_OK) 通知调用方（类别管理页）刷新。
  */
-class CommonlyTypeActivity : XxActivity() {
+class CommonlyTypeActivity : GlassPage() {
 
     private lateinit var binding: DetailTypeCommonlyActivityBinding
     private lateinit var adapter: CommonlyAdapter
 
     private var detailType: Int = 0
     private var bookId: Long = 0L
-    private var changed: Boolean = false
+    private var count by mutableIntStateOf(0)
 
-    override fun getAppBarLiftTargetView(view: View?): View? = binding.rvItem
-
-    override fun initContentView() {
-        binding = DetailTypeCommonlyActivityBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+    @Composable
+    override fun Content() {
+        val title = getString(R.string.detail_type_title)
+        ListPage(if (count > 0) "$title（$count）" else title) {
+            AndroidView(factory = { binding.root }, modifier = Modifier.fillMaxSize())
+        }
     }
 
-    override fun initView(savedInstanceState: Bundle?) {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        binding = DetailTypeCommonlyActivityBinding.inflate(layoutInflater)
         detailType = intent.getIntExtra(EXTRA_DETAIL_TYPE, 0)
         bookId = intent.getLongExtra(EXTRA_BOOK_ID, 0L)
         if (bookId <= 0L) bookId = extraBookId(this)
 
-        toolbar.title = getString(R.string.detail_type_title)
-
-        adapter = CommonlyAdapter(
-            onRemove = { sub -> removeCommonly(sub) }
-        )
+        adapter = CommonlyAdapter(::removeCommonly)
         binding.rvItem.layoutManager = LinearLayoutManager(this)
-        // 原版 o1.a.f(context, 2dp)：条目上下各留 2dp（统一补齐）
-        binding.rvItem.addItemDecoration(
-            com.oentap.ledger.core.util.ListSpacing(com.oentap.ledger.core.util.UiUtils.dp(this, 2f))
-        )
-        binding.rvItem.setHasFixedSize(true)
         binding.rvItem.itemAnimator = null
         binding.rvItem.setEmptyView(binding.emptyView)
         binding.rvItem.adapter = adapter
-        binding.emptyView.setText(R.string.setting_commonly_type_empty)
 
         ExtraDrag.attach(binding.rvItem) { from, to ->
             adapter.move(from, to)
@@ -79,16 +80,11 @@ class CommonlyTypeActivity : XxActivity() {
         lifecycleScope.launch {
             val dao = AppDatabase.get(this@CommonlyTypeActivity).subCategoryDao()
             val all = dao.all().filter { it.detailType == detailType && !it.isDelete }
-            val scoped = all.filter { it.bookId == bookId }.ifEmpty { all.filter { it.bookId == 0L } }
+            val scoped = all.forBook(bookId) { it.bookId }
             val commonly = scoped.filter { it.commonlyOrder > 0 }.sortedBy { it.commonlyOrder }
             adapter.submit(commonly)
-            updateSubtitle(commonly.size)
+            count = commonly.size
         }
-    }
-
-    /** 标题右侧「N个」（原版 updateTitle 里直接拼「个」）。 */
-    private fun updateSubtitle(count: Int) {
-        toolbar.subtitle = if (count <= 0) "" else count.toString() + "个"
     }
 
     /** 取消常用：commonlyOrder 归零并落库。 */
@@ -98,7 +94,7 @@ class CommonlyTypeActivity : XxActivity() {
             val dao = AppDatabase.get(this@CommonlyTypeActivity).subCategoryDao()
             sub.commonlyOrder = 0L
             dao.update(sub)
-            changed = true
+            setResult(RESULT_OK)
             reload()
         }
     }
@@ -107,19 +103,16 @@ class CommonlyTypeActivity : XxActivity() {
     private fun persistOrder() {
         val items = adapter.currentItems()
         if (items.isEmpty()) return
-        changed = true
+        setResult(RESULT_OK)
         lifecycleScope.launch {
-            val dao = AppDatabase.get(this@CommonlyTypeActivity).subCategoryDao()
-            items.forEachIndexed { index, sub ->
-                sub.commonlyOrder = (index + 1).toLong()
-                dao.update(sub)
+            val db = AppDatabase.get(this@CommonlyTypeActivity)
+            db.withTransaction {
+                val dao = db.subCategoryDao()
+                items.forEachIndexed { index, sub ->
+                    dao.update(sub.copy(commonlyOrder = (index + 1).toLong()))
+                }
             }
         }
-    }
-
-    override fun onBackPressedCompat(): Boolean {
-        if (changed) setResult(Activity.RESULT_OK)
-        return false
     }
 
     /** 列表适配器：detail_type_manage_list_item.xml（左侧图标 + 名称 + 右侧星标）。 */
@@ -151,21 +144,11 @@ class CommonlyTypeActivity : XxActivity() {
         override fun onBindViewHolder(holder: Holder, position: Int) {
             val item = items[position]
             val binding = holder.binding
-            binding.tvName.text = item.name
-            binding.ckb.visibility = View.GONE
-            binding.imgMove.visibility = View.VISIBLE
-            binding.imgIcon.setImageResource(iconOf(item))
+            bindSubCategoryRow(binding, item)
             binding.imgCommonly.visibility = View.VISIBLE
             binding.imgCommonly.setImageResource(R.drawable.ic_star)
+            binding.imgCommonly.contentDescription = "取消常用" + item.name
             binding.imgCommonly.setOnClickListener { onRemove(item) }
-        }
-
-        private fun iconOf(sub: SubCategoryEntity): Int {
-            val icon = sub.icon
-            if (!icon.isNullOrEmpty() && CategoryEntity.ICONS.contains(icon)) {
-                return CategoryIcon.of(icon)
-            }
-            return CategoryIcon.ofSubItem(sub.name)
         }
 
         class Holder(val binding: DetailTypeManageListItemBinding) :

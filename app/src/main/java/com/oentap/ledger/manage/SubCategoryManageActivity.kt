@@ -4,17 +4,14 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.view.LayoutInflater
-import android.view.Menu
 import android.view.View
 import android.view.ViewGroup
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.oentap.ledger.R
-import com.oentap.ledger.core.base.XxActivity
 import com.oentap.ledger.data.AppDatabase
 import com.oentap.ledger.data.entity.SubCategoryEntity
-import com.oentap.ledger.databinding.DetailTypeManageActivityBinding
 import com.oentap.ledger.databinding.DetailTypeManageListAddItem2Binding
 import com.oentap.ledger.databinding.DetailTypeManageListItemBinding
 import kotlinx.coroutines.launch
@@ -24,41 +21,27 @@ import kotlinx.coroutines.launch
  * 复用 detail_type_manage_activity.xml，左侧一级分类列表隐藏。
  * 完整的两级管理见 [CategoryManageActivity]。
  */
-class SubCategoryManageActivity : XxActivity() {
+class SubCategoryManageActivity : ManageActivity() {
 
-    private lateinit var binding: DetailTypeManageActivityBinding
     private lateinit var adapter: ChildAdapter
 
     private var categoryId = 0L
     private var detailType = 0
     private var bookId = 0L
     private var categoryName = ""
-    private var keyword = ""
 
     private val subs = mutableListOf<SubCategoryEntity>()
 
     /** 该一级分类下所有二级分类（搜索用）。 */
     private val allSubs = mutableListOf<SubCategoryEntity>()
 
-    override fun initContentView() {
-        binding = DetailTypeManageActivityBinding.inflate(layoutInflater)
-        setContentView(binding.root)
-    }
-
-    override fun initView(savedInstanceState: Bundle?) {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
         categoryId = intent.getLongExtra(EXTRA_CATEGORY_ID, 0L)
         detailType = intent.getIntExtra(EXTRA_DETAIL_TYPE, 0)
         bookId = intent.getLongExtra(EXTRA_BOOK_ID, 0L).takeIf { it > 0 } ?: manageBookId(this)
-        binding.tvEditTip.visibility = View.GONE
-        binding.tvCommonly.visibility = View.GONE
-        binding.rvGroup.visibility = View.GONE
-        binding.layoutEdit.root.visibility = View.GONE
         adapter = ChildAdapter()
         binding.rvItem.layoutManager = LinearLayoutManager(this)
-        // 原版 o1.a.f(context, 2dp)：条目上下各留 2dp（统一补齐）
-        binding.rvItem.addItemDecoration(
-            com.oentap.ledger.core.util.ListSpacing(com.oentap.ledger.core.util.UiUtils.dp(this, 2f))
-        )
         binding.rvItem.adapter = adapter
         ManageDrag.attach(binding.rvItem, canDrag = { it < subs.size }) { from, to ->
             subs.add(to, subs.removeAt(from))
@@ -66,21 +49,9 @@ class SubCategoryManageActivity : XxActivity() {
         }
     }
 
-    override fun getAppBarLiftTargetView(view: View?): View = binding.rvItem
-
-    /** 与其它管理页一致：右上角搜索菜单 activity_menu_base_manage。 */
-    override fun onCreateOptionsMenu(menu: Menu): Boolean {
-        menuInflater.inflate(R.menu.activity_menu_base_manage, menu)
-        menu.setupManageSearch { text ->
-            keyword = text
-            applyFilter()
-        }
-        return true
-    }
-
     override fun onResume() {
         super.onResume()
-        if (::binding.isInitialized) lifecycleScope.launch { reload() }
+        lifecycleScope.launch { reload() }
     }
 
     private suspend fun reload() {
@@ -89,13 +60,13 @@ class SubCategoryManageActivity : XxActivity() {
             categoryName = it.name
             detailType = it.detailType
         }
-        toolbar.title = categoryName.ifEmpty { getString(R.string.detail_select_type_add_item2) }
+        pageTitle = categoryName.ifEmpty { getString(R.string.detail_select_type_add_item2) }
         allSubs.clear()
         allSubs.addAll(db.subCategoryDao().listByCategory(categoryId).forBook(bookId) { it.bookId })
         applyFilter()
     }
 
-    private fun applyFilter() {
+    override fun applyFilter() {
         subs.clear()
         if (keyword.isBlank()) {
             subs.addAll(allSubs)

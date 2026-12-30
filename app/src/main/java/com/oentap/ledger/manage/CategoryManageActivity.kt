@@ -3,11 +3,8 @@ package com.oentap.ledger.manage
 import com.oentap.ledger.ui.showLedgerMessage
 import android.content.Context
 import android.content.Intent
-import android.graphics.Color
 import android.os.Bundle
 import android.view.LayoutInflater
-import android.view.Menu
-import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
 import androidx.lifecycle.lifecycleScope
@@ -15,13 +12,11 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.oentap.ledger.R
 import com.oentap.ledger.core.Settings
-import com.oentap.ledger.core.base.XxActivity
 import com.oentap.ledger.core.widget.WidgetUtils
 import com.oentap.ledger.data.AppDatabase
 import com.oentap.ledger.data.entity.CategoryEntity
 import com.oentap.ledger.data.entity.SubCategoryEntity
 import com.oentap.ledger.extra.CommonlyTypeActivity
-import com.oentap.ledger.databinding.DetailTypeManageActivityBinding
 import com.oentap.ledger.databinding.DetailTypeManageListAddItem2Binding
 import com.oentap.ledger.databinding.DetailTypeManageListItemBinding
 import com.oentap.ledger.databinding.DetailTypeManageTypeListItemBinding
@@ -35,16 +30,15 @@ import kotlinx.coroutines.launch
  *
  * 与原版对齐的部分：
  * * 标题取自原版 initView（setting_speeding_manage / setting_income_manage / ...）；
- * * 右上角搜索菜单 activity_menu_base_manage（搜二级分类，搜索时隐藏一级分类列）；
+ * * 搜索由 ManageActivity 提供。
  * * 二级分类操作弹窗 type_manage_item_action（批量操作 / 编辑 / 删除）；
  * * 一级分类操作弹窗 type_manage_group_action（编辑 / 删除）；
  * * 批量模式（detail_type_batch_edit_layout）：全选、计数、跨账本复制、删除，返回键退出；
  * * 一级分类列只在 hasBigType 时显示（支出固定显示，收入取决于「收入大类」开关）；
  * * 借贷/系统维度只允许改图标（原版 isOnlyEditIcon）。
  */
-class CategoryManageActivity : XxActivity() {
+class CategoryManageActivity : ManageActivity() {
 
-    private lateinit var binding: DetailTypeManageActivityBinding
     private lateinit var groupAdapter: GroupAdapter
     private lateinit var childAdapter: ChildAdapter
     private lateinit var batchBar: ManageBatchBar
@@ -53,8 +47,6 @@ class CategoryManageActivity : XxActivity() {
     private var bookId = 0L
     private var selectedIndex = 0
     private var selectLastAfterReload = false
-    private var keyword = ""
-    private var batchMode = false
 
     /** 转移模式（原版 BaseManageActivity.mMoveMode）。 */
     private var transferMode = ManageTransfer.MODE_NONE
@@ -81,17 +73,11 @@ class CategoryManageActivity : XxActivity() {
     private fun isOnlyEditIconItem(sub: SubCategoryEntity): Boolean =
         onlyEditIcon || (detailType == 2 && (sub.name == ACCOUNT_TRANSFER || sub.name == CREDIT_REPAY))
 
-    override fun initContentView() {
-        binding = DetailTypeManageActivityBinding.inflate(layoutInflater)
-        setContentView(binding.root)
-    }
-
-    override fun initView(savedInstanceState: Bundle?) {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
         detailType = intent.getIntExtra(EXTRA_DETAIL_TYPE, 0)
         bookId = intent.getLongExtra(EXTRA_BOOK_ID, 0L).takeIf { it > 0 } ?: manageBookId(this)
-        // 原版 TypeManageActivity.java:428-436 走 getSupportActionBar().setTitle(...)：直接改 toolbar.title
-        // 会被 onPostCreate 的 Activity label 覆盖（同 DetailListActivity 的坑），这里用 supportActionBar。
-        setActionBarTitle(getString(titleRes()))
+        pageTitle = getString(titleRes())
         setupTip()
         setupLists()
         batchBar = ManageBatchBar(
@@ -102,34 +88,17 @@ class CategoryManageActivity : XxActivity() {
         )
     }
 
-    /** 原版 TypeManageActivity.onCreateOptionsMenu：搜索菜单 + 分类特有的「重置类别」。 */
-    override fun onCreateOptionsMenu(menu: Menu): Boolean {
-        menuInflater.inflate(R.menu.activity_menu_base_manage, menu)
-        // 原版：DetailEntity.y(detailType)（支出/收入）才有「重置类别」，收入维度多一个「收入大类开关」
-        if (detailType == 0 || detailType == 1) {
-            menu.add(0, R.id.tv_reset, 0, R.string.detail_type_manage_reset)
+    override val pageActions: List<Pair<String, () -> Unit>>
+        get() = buildList {
+            if (detailType == 0 || detailType == 1) {
+                add(getString(R.string.detail_type_manage_reset) to ::confirmReset)
+            }
             if (detailType == 1) {
-                menu.add(0, R.id.switch_income_big, 0, "收入大类开关")
+                add("收入大类开关" to {
+                    startActivity(Intent(this@CategoryManageActivity, com.oentap.ledger.setting.FeatureSettingActivity::class.java))
+                })
             }
         }
-        menu.setupManageSearch { text ->
-            keyword = text
-            applyFilter()
-        }
-        return true
-    }
-
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        if (item.itemId == R.id.tv_reset) {
-            confirmReset()
-            return true
-        }
-        if (item.itemId == R.id.switch_income_big) {
-            startActivity(Intent(this, com.oentap.ledger.setting.FeatureSettingActivity::class.java))
-            return true
-        }
-        return super.onOptionsItemSelected(item)
-    }
 
     /** 原版 TypeManageActivity.resetType：确认后重置该维度所有类别为初始类别。 */
     private fun confirmReset() {
@@ -151,23 +120,12 @@ class CategoryManageActivity : XxActivity() {
         }
     }
 
-    override fun onBackPressedCompat(): Boolean {
-        if (transferMode != ManageTransfer.MODE_NONE) {
-            exitTransfer()
-            return true
-        }
-        if (batchMode) {
-            exitBatch()
-            return true
-        }
-        return false
+    override fun exitMode() {
+        if (transferMode != ManageTransfer.MODE_NONE) exitTransfer() else exitBatch()
     }
-
-    override fun getAppBarLiftTargetView(view: View?): View = binding.rvItem
 
     override fun onResume() {
         super.onResume()
-        if (!::binding.isInitialized) return
         // 原版收到「隐藏收入大类」事件后 recreate()，这里在返回时重刷提示与分组列
         setupTip()
         lifecycleScope.launch { reload() }
@@ -283,7 +241,7 @@ class CategoryManageActivity : XxActivity() {
     }
 
     /** 按当前搜索词/选中一级分类重算右侧列表（原版 handleQueryTextChange + updateChildView）。 */
-    private fun applyFilter() {
+    override fun applyFilter() {
         subs.clear()
         if (keyword.isBlank()) {
             val categoryId = categories.getOrNull(selectedIndex)?.id
@@ -471,7 +429,7 @@ class CategoryManageActivity : XxActivity() {
     private fun startTransfer(sub: com.oentap.ledger.data.entity.SubCategoryEntity, deleteSource: Boolean = false) {
         transferSource = sub
         transferMode = if (deleteSource) ManageTransfer.MODE_MOVE_DELETE else ManageTransfer.MODE_MOVE
-        toolbar.subtitle = ManageTransfer.moveTip(this, sub.name)
+        transferTip = ManageTransfer.moveTip(this, sub.name)
     }
 
     private fun performTransfer(target: com.oentap.ledger.data.entity.SubCategoryEntity) {
@@ -500,7 +458,7 @@ class CategoryManageActivity : XxActivity() {
     private fun exitTransfer() {
         transferSource = null
         transferMode = ManageTransfer.MODE_NONE
-        toolbar.subtitle = null
+        transferTip = null
     }
 
     // ===== 批量模式 =====
@@ -660,9 +618,7 @@ class CategoryManageActivity : XxActivity() {
                     holder.binding.ckb.visibility = View.GONE
                     holder.binding.imgIcon.visibility = if (selected) View.VISIBLE else View.INVISIBLE
                 }
-                holder.binding.root.setBackgroundColor(
-                    if (selected) WidgetUtils.colorSurfaceContainerLow(context) else Color.TRANSPARENT
-                )
+                holder.binding.root.isSelected = selected
                 holder.binding.root.setOnClickListener {
                     val index = holder.bindingAdapterPosition
                     if (index != RecyclerView.NO_POSITION) onGroupClick(index)

@@ -5,39 +5,34 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.view.LayoutInflater
-import android.view.Menu
 import android.view.View
 import android.view.ViewGroup
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import androidx.room.withTransaction
 import com.oentap.ledger.R
-import com.oentap.ledger.core.base.XxActivity
 import com.oentap.ledger.data.AppDatabase
 import com.oentap.ledger.data.entity.MemberEntity
-import com.oentap.ledger.databinding.DetailMemberActivityBinding
 import com.oentap.ledger.databinding.DetailMemberListItemEditBinding
-import com.oentap.ledger.databinding.DetailTypeManageListAddItemBinding
+import com.oentap.ledger.databinding.DetailTypeManageListAddItem2Binding
 import kotlinx.coroutines.launch
 
 /**
- * 角色（成员）管理（原版 setting.member.MemberManageActivity，布局 detail_member_activity.xml）：
+ * 角色（成员）管理（原版 setting.member.MemberManageActivity）：
  * 新增 / 编辑 / 设为默认 / 拖动排序 / 删除（默认角色不可删）。
  *
  * 与原版对齐的部分：
- * * 右上角搜索菜单 activity_menu_base_manage（原版走 BaseManageActivity 的菜单）；
+ * * 搜索由 ManageActivity 提供。
  * * 角色操作弹窗 detail_member_action（批量操作 / 设为默认角色 / 编辑 / 删除）；
  * * 批量模式（detail_type_batch_edit_layout）：全选、计数、跨账本复制、删除，返回键退出。
  */
-class MemberManageActivity : XxActivity() {
+class MemberManageActivity : ManageActivity() {
 
-    private lateinit var binding: DetailMemberActivityBinding
     private lateinit var adapter: MemberAdapter
     private lateinit var batchBar: ManageBatchBar
 
     private var bookId = 0L
-    private var keyword = ""
-    private var batchMode = false
 
     /** 转移模式（原版 BaseManageActivity.mMoveMode）。 */
     private var transferMode = ManageTransfer.MODE_NONE
@@ -49,23 +44,16 @@ class MemberManageActivity : XxActivity() {
     /** 当前账本下所有角色（搜索用）。 */
     private val allMembers = mutableListOf<MemberEntity>()
 
-    override fun initContentView() {
-        binding = DetailMemberActivityBinding.inflate(layoutInflater)
-        setContentView(binding.root)
-    }
-
-    override fun initView(savedInstanceState: Bundle?) {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
         bookId = intent.getLongExtra(EXTRA_BOOK_ID, 0L).takeIf { it > 0 } ?: manageBookId(this)
-        setActionBarTitle(R.string.setting_member)
+        pageTitle = getString(R.string.setting_member)
         adapter = MemberAdapter()
-        binding.rvList.layoutManager = LinearLayoutManager(this)
-        // 原版 o1.a.f(context, 2dp)：条目上下各留 2dp（统一补齐）
-        binding.rvList.addItemDecoration(
-            com.oentap.ledger.core.util.ListSpacing(com.oentap.ledger.core.util.UiUtils.dp(this, 2f))
-        )
-        binding.rvList.adapter = adapter
-        ManageDrag.attach(binding.rvList, canDrag = { canDrag() && it < members.size }) { from, to ->
+        binding.rvItem.layoutManager = LinearLayoutManager(this)
+        binding.rvItem.adapter = adapter
+        ManageDrag.attach(binding.rvItem, canDrag = { canDrag() && it < members.size }) { from, to ->
             members.add(to, members.removeAt(from))
+            allMembers.add(to, allMembers.removeAt(from))
             persistOrder()
         }
         batchBar = ManageBatchBar(
@@ -76,32 +64,13 @@ class MemberManageActivity : XxActivity() {
         )
     }
 
-    override fun onCreateOptionsMenu(menu: Menu): Boolean {
-        menuInflater.inflate(R.menu.activity_menu_base_manage, menu)
-        menu.setupManageSearch { text ->
-            keyword = text
-            applyFilter()
-        }
-        return true
+    override fun exitMode() {
+        if (transferMode != ManageTransfer.MODE_NONE) exitTransfer() else exitBatch()
     }
-
-    override fun onBackPressedCompat(): Boolean {
-        if (transferMode != ManageTransfer.MODE_NONE) {
-            exitTransfer()
-            return true
-        }
-        if (batchMode) {
-            exitBatch()
-            return true
-        }
-        return false
-    }
-
-    override fun getAppBarLiftTargetView(view: View?): View = binding.rvList
 
     override fun onResume() {
         super.onResume()
-        if (::binding.isInitialized) lifecycleScope.launch { reload() }
+        lifecycleScope.launch { reload() }
     }
 
     /** 批量模式或搜索态下禁用拖动排序。 */
@@ -115,7 +84,7 @@ class MemberManageActivity : XxActivity() {
         com.oentap.ledger.core.util.MemberNamesCache.refresh(this)
     }
 
-    private fun applyFilter() {
+    override fun applyFilter() {
         members.clear()
         if (keyword.isBlank()) {
             members.addAll(allMembers)
@@ -127,12 +96,16 @@ class MemberManageActivity : XxActivity() {
     }
 
     private fun persistOrder() {
+        val order = members.map { it.id }
         lifecycleScope.launch {
-            val dao = AppDatabase.get(this@MemberManageActivity).memberDao()
-            members.forEachIndexed { index, entity ->
-                if (entity.order != index.toLong()) {
-                    entity.order = index.toLong()
-                    dao.update(entity)
+            val db = AppDatabase.get(this@MemberManageActivity)
+            db.withTransaction {
+                val byId = db.memberDao().all().associateBy { it.id }
+                order.forEachIndexed { index, id ->
+                    val member = byId[id] ?: return@forEachIndexed
+                    if (member.order != index.toLong()) {
+                        db.memberDao().update(member.copy(order = index.toLong()))
+                    }
                 }
             }
         }
@@ -166,9 +139,11 @@ class MemberManageActivity : XxActivity() {
     private fun setDefault(member: MemberEntity) {
         lifecycleScope.launch {
             val db = AppDatabase.get(this@MemberManageActivity)
-            db.memberDao().all().filter { it.bookId == member.bookId }.forEach { other ->
-                if (other.isDefault != (other.id == member.id)) {
-                    db.memberDao().update(other.copy(isDefault = other.id == member.id))
+            db.withTransaction {
+                db.memberDao().all().filter { it.bookId == member.bookId }.forEach { other ->
+                    if (other.isDefault != (other.id == member.id)) {
+                        db.memberDao().update(other.copy(isDefault = other.id == member.id))
+                    }
                 }
             }
             reload()
@@ -211,7 +186,7 @@ class MemberManageActivity : XxActivity() {
     private fun startTransfer(member: MemberEntity, deleteSource: Boolean = false) {
         transferSource = member
         transferMode = if (deleteSource) ManageTransfer.MODE_MOVE_DELETE else ManageTransfer.MODE_MOVE
-        toolbar.subtitle = ManageTransfer.moveTip(this, member.name)
+        transferTip = ManageTransfer.moveTip(this, member.name)
     }
 
     private fun performTransfer(target: MemberEntity) {
@@ -239,7 +214,7 @@ class MemberManageActivity : XxActivity() {
     private fun exitTransfer() {
         transferSource = null
         transferMode = ManageTransfer.MODE_NONE
-        toolbar.subtitle = null
+        transferTip = null
     }
 
     private fun addMember() {
@@ -329,7 +304,7 @@ class MemberManageActivity : XxActivity() {
     private class MemberHolder(val binding: DetailMemberListItemEditBinding) :
         RecyclerView.ViewHolder(binding.root)
 
-    private class AddHolder(val binding: DetailTypeManageListAddItemBinding) :
+    private class AddHolder(val binding: DetailTypeManageListAddItem2Binding) :
         RecyclerView.ViewHolder(binding.root)
 
     private inner class MemberAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
@@ -342,7 +317,7 @@ class MemberManageActivity : XxActivity() {
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
             val inflater = LayoutInflater.from(parent.context)
             return if (viewType == TYPE_ADD) {
-                val add = DetailTypeManageListAddItemBinding.inflate(inflater, parent, false)
+                val add = DetailTypeManageListAddItem2Binding.inflate(inflater, parent, false)
                 add.tvName.setText(R.string.detail_member_add_item)
                 AddHolder(add)
             } else {
@@ -362,7 +337,6 @@ class MemberManageActivity : XxActivity() {
                 } else {
                     holder.binding.ckb.visibility = View.GONE
                 }
-                holder.binding.imgMove.visibility = View.GONE
                 holder.binding.root.setOnClickListener {
                     val index = holder.bindingAdapterPosition
                     if (index != RecyclerView.NO_POSITION) onMemberClick(index)

@@ -3,120 +3,74 @@ package com.oentap.ledger.manage
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.view.Menu
-import android.view.MenuItem
-import android.view.View
-import androidx.lifecycle.lifecycleScope
+import android.widget.ImageView
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.room.withTransaction
 import com.oentap.ledger.R
-import com.oentap.ledger.core.base.XxActivity
-import com.oentap.ledger.data.AppDatabase
 import com.oentap.ledger.data.entity.ShopEntity
 import com.oentap.ledger.data.entity.ShopGroupEntity
-import com.oentap.ledger.core.util.CategoryIcon
-import com.oentap.ledger.core.util.CategoryIconBinder
-import com.oentap.ledger.databinding.ShopEditActivityBinding
 import com.oentap.ledger.misc.PhotoPickHelper
-import kotlinx.coroutines.launch
+import com.oentap.ledger.ui.Choice
 
-/**
- * 商家编辑（原版 setting.shop.ShopEditActivity，布局 shop_edit_activity.xml）：
- * 名称 + 所属分组 + 图标（内置首字图标 / 内置图标 / 相册自定义图片，见 [CategoryIcon]）。
- */
-class ShopEditActivity : XxActivity() {
+class ShopEditActivity : ManageEditActivity() {
+    private val shopId by lazy { intent.getLongExtra(EXTRA_SHOP_ID, 0L) }
+    private var icon by mutableStateOf<String?>(null)
+    private val photoPicker = PhotoPickHelper.create(this, square = true, onPicked = { path ->
+        if (!path.isNullOrEmpty()) icon = path
+    }, onError = { toast(this, getString(it)) })
 
-    private lateinit var binding: ShopEditActivityBinding
+    private var groupId by mutableLongStateOf(0L)
+    private var groups = emptyList<ShopGroupEntity>()
 
-    private var bookId = 0L
-    private var shopId = 0L
-    private var groupId = 0L
-    private var icon: String? = null
-
-    /** 新建时若从管理页搜索态进入，预填当前搜索词（原版 ShopManageActivity.java:271-280）。 */
-    private var initialName = ""
-    private lateinit var photoPicker: PhotoPickHelper
-
-    private val groups = mutableListOf<ShopGroupEntity>()
-
-    override fun initContentView() {
-        binding = ShopEditActivityBinding.inflate(layoutInflater)
-        setContentView(binding.root)
-    }
-
-    override fun initView(savedInstanceState: Bundle?) {
-        bookId = intent.getLongExtra(EXTRA_BOOK_ID, 0L).takeIf { it > 0 } ?: manageBookId(this)
-        shopId = intent.getLongExtra(EXTRA_SHOP_ID, 0L)
-        groupId = intent.getLongExtra(EXTRA_GROUP_ID, 0L)
-        initialName = intent.getStringExtra(EXTRA_NAME).orEmpty()
-        toolbar.title = getString(
-            if (shopId > 0L) R.string.detail_shop_edit_item else R.string.detail_shop_add_item
-        )
-        binding.tvType.setOnClickListener { chooseGroup() }
-        photoPicker = PhotoPickHelper.create(this, square = true, onPicked = { path ->
-            if (!path.isNullOrEmpty()) {
-                icon = path
-                bindIcon(ShopEntity(icon = icon))
-            }
-        })
-        binding.iconLayout.setOnClickListener { photoPicker.pickFromGallery() }
-        binding.btnSave.setOnClickListener { save() }
-        lifecycleScope.launch { load() }
-    }
-
-    /** 原版 BaseEditActivity.onCreateOptionsMenu：右上角保存菜单 common_action_menu_save。 */
-    override fun onCreateOptionsMenu(menu: Menu): Boolean {
-        menuInflater.inflate(R.menu.common_action_menu_save, menu)
-        return true
-    }
-
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        if (item.itemId == R.id.action_save) {
-            save()
-            return true
-        }
-        return super.onOptionsItemSelected(item)
-    }
-
-    private suspend fun load() {
-        val db = AppDatabase.get(this)
-        groups.clear()
-        groups.addAll(db.shopGroupDao().all().forBook(bookId) { it.bookId })
-        if (shopId > 0L) {
-            db.shopDao().find(shopId)?.let { shop ->
-                binding.edtName.setText(shop.name)
-                groupId = shop.groupId
-                icon = shop.icon
-                bindIcon(shop)
-            }
+    override suspend fun load(state: Bundle?) {
+        groups = db.shopGroupDao().all().forBook(bookId) { it.bookId }
+        if (state != null) {
+            groupId = state.getLong(EXTRA_GROUP_ID)
+            icon = state.getString("icon")
+        } else if (shopId > 0L) {
+            val shop = db.shopDao().find(shopId) ?: return finish()
+            name = shop.name
+            icon = shop.icon
+            groupId = shop.groupId
         } else {
-            if (initialName.isNotEmpty()) binding.edtName.setText(initialName)
-            focusInput(binding.edtName)
-            bindIcon(ShopEntity())
+            name = intent.getStringExtra(EXTRA_NAME).orEmpty().take(30)
+            groupId = intent.getLongExtra(EXTRA_GROUP_ID, 0L)
         }
         if (groupId == 0L) groupId = groups.firstOrNull()?.id ?: 0L
-        binding.tvType.setText(groups.firstOrNull { it.id == groupId }?.name ?: "")
     }
 
-    private fun bindIcon(shop: ShopEntity) {
-        val hasIcon = !shop.icon.isNullOrEmpty()
-        binding.tvIcon.visibility = if (hasIcon) View.GONE else View.VISIBLE
-        binding.imgIcon.visibility = if (hasIcon) View.VISIBLE else View.GONE
-        if (hasIcon) {
-            CategoryIconBinder.bind(binding.imgIcon, shop.icon, CategoryIcon.of(shop.icon))
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putLong(EXTRA_GROUP_ID, groupId)
+        outState.putString("icon", icon)
+        super.onSaveInstanceState(outState)
+    }
+
+    @Composable
+    override fun Content() {
+        val editing = shopId > 0L
+        Editor(if (editing) "编辑商家" else "新增商家", if (editing) "保存修改" else "添加商家",
+            onPickIcon = { photoPicker.pickFromGallery() }) {
+            item {
+                NameCard(getString(R.string.detail_shop_name)) {
+                    AndroidView(factory = { ImageView(it) }, update = { ManageIcons.applyShop(it, icon) },
+                        modifier = Modifier.size(44.dp).clip(RoundedCornerShape(12.dp))
+                            .semantics { contentDescription = "商家图标" }.clickable { photoPicker.pickFromGallery() })
+                }
+            }
+            item { GroupPicker(groups.map { Choice(it.id, it.name) }, groupId) { groupId = it } }
         }
     }
 
-    private fun chooseGroup() {
-        if (groups.isEmpty()) return
-        val names = groups.map { it.name as CharSequence }.toTypedArray()
-        choose(this, getString(R.string.detail_tag_belong), names) { which ->
-            val group = groups.getOrNull(which) ?: return@choose
-            groupId = group.id
-            binding.tvType.setText(group.name)
-        }
-    }
-
-    private fun save() {
-        val name = binding.edtName.text.toString().trim()
+    override suspend fun save(name: String) {
         if (name.isEmpty()) {
             toast(this, getString(R.string.detail_shop_add_hint))
             return
@@ -125,29 +79,26 @@ class ShopEditActivity : XxActivity() {
             toast(this, getString(R.string.detail_shop_add_error_name2))
             return
         }
-        lifecycleScope.launch {
-            val db = AppDatabase.get(this@ShopEditActivity)
-            val all = db.shopDao().all()
-            if (all.any { it.name == name && it.id != shopId && (it.bookId == bookId || it.bookId == 0L) }) {
-                toast(this@ShopEditActivity, getString(R.string.detail_shop_add_error_name))
-                return@launch
-            }
-            val entity = if (shopId > 0L) db.shopDao().find(shopId) ?: ShopEntity() else ShopEntity()
-            entity.bookId = if (entity.bookId > 0L) entity.bookId else bookId
-            entity.groupId = groupId
-            entity.name = name
-            entity.icon = icon
-            if (shopId > 0L) {
-                db.shopDao().update(entity)
-                // 原版明细通过 shop 关联实时取名字（c3.h.g 迁移也靠关联），这里同步冗余字段。
-                db.detailDao().updateShopName(entity.id, name)
-            } else {
-                val siblings = all.filter { it.groupId == groupId }
-                entity.order = (siblings.maxOfOrNull { it.order } ?: -1L) + 1L
-                db.shopDao().insert(entity)
-            }
-            finish()
+        val all = db.shopDao().all()
+        if (all.any { it.name == name && it.id != shopId && (it.bookId == bookId || it.bookId == 0L) }) {
+            toast(this, getString(R.string.detail_shop_add_error_name))
+            return
         }
+        val shop = if (shopId > 0L) db.shopDao().find(shopId) ?: return finish() else ShopEntity()
+        if (shop.bookId == 0L) shop.bookId = bookId
+        shop.name = name
+        shop.groupId = groupId
+        shop.icon = icon
+        if (shopId > 0L) {
+            db.withTransaction {
+                db.shopDao().update(shop)
+                db.detailDao().updateShopName(shop.id, name)
+            }
+        } else {
+            shop.order = (all.filter { it.groupId == groupId }.maxOfOrNull { it.order } ?: -1L) + 1L
+            db.shopDao().insert(shop)
+        }
+        finish()
     }
 
     companion object {

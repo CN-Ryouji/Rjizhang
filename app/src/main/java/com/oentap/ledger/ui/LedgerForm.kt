@@ -18,7 +18,7 @@ internal fun XxSettingActivity.ledgerFormActions(label: String, delete: (() -> U
     val bar = bottomBar as ViewGroup
     bar.removeAllViews()
     bar.addView(ComposeView(this).apply {
-        ledgerContent { FormButtons(label, Modifier.navigationBarsPadding().imePadding(), delete, save) }
+        ledgerContent { FormButtons(label, Modifier.navigationBarsPadding().imePadding(), delete, save = save) }
     }, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
     bar.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
         if (scrollView.paddingBottom != bar.height) {
@@ -34,10 +34,12 @@ internal fun FormButtons(
     modifier: Modifier = Modifier.background(MiuixTheme.colorScheme.surface).navigationBarsPadding().imePadding()
         .padding(horizontal = 16.dp),
     delete: (() -> Unit)? = null,
+    secondaryButton: @Composable (RowScope.() -> Unit)? = null,
     save: () -> Unit
 ) {
     Row(modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         if (delete != null) TextButton(text = "删除", modifier = Modifier.weight(1f), onClick = delete)
+        secondaryButton?.invoke(this)
         TextButton(text = label, modifier = Modifier.weight(2f),
             colors = ButtonDefaults.textButtonColorsPrimary(), onClick = save)
     }

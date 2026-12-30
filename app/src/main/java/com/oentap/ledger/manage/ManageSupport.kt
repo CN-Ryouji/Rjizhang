@@ -1,16 +1,16 @@
 package com.oentap.ledger.manage
 
-import com.oentap.ledger.ui.showLedgerMessage
-import com.oentap.ledger.ui.chooseOne
 import android.content.Context
 import android.view.View
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.Toast
+import androidx.annotation.DrawableRes
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.RecyclerView
+import com.bumptech.glide.Glide
 import com.oentap.ledger.R
 import com.oentap.ledger.core.Settings
 import com.oentap.ledger.core.util.CategoryIcon
@@ -24,6 +24,9 @@ import com.oentap.ledger.databinding.DetailShopListItemBinding
 import com.oentap.ledger.databinding.DetailTagListItemBinding
 import com.oentap.ledger.databinding.DetailTypeManageListItemBinding
 import com.oentap.ledger.extra.ExtraBookCover
+import com.oentap.ledger.ui.chooseOne
+import com.oentap.ledger.ui.showLedgerMessage
+import java.io.File
 
 /** 数据管理模块（分类 / 标签 / 商家 / 成员 / 账本）共用的界面辅助。 */
 
@@ -142,24 +145,23 @@ internal object ManageIcons {
     /** 分类图标候选（与 CategoryEntity.ICONS 一致）。 */
     val CATEGORY_KEYS: List<String> = CategoryEntity.ICONS
 
-    /** 成员头像候选（存储 key 保持 m1..m9，图标使用一点记新头像）。 */
-    val MEMBER_KEYS: List<String> = listOf("m3", "m2", "m8", "m7", "m1", "m6", "m5", "m4", "m9")
+    data class MemberPhoto(val key: String, @DrawableRes val drawable: Int, val description: String)
+
+    /** 按选择器的顺序排列，沿用已有角色的存储键。 */
+    val memberPhotos = listOf(
+        MemberPhoto("m3", R.drawable.ot_member_photo_3, "草莓蛋糕和咖啡"),
+        MemberPhoto("m2", R.drawable.ot_member_photo_2, "向日葵"),
+        MemberPhoto("m8", R.drawable.ot_member_photo_8, "绿植"),
+        MemberPhoto("m7", R.drawable.ot_member_photo_7, "牛角面包"),
+        MemberPhoto("m1", R.drawable.ot_member_photo_1, "海上帆船"),
+        MemberPhoto("m6", R.drawable.ot_member_photo_6, "蓝天下的房子"),
+        MemberPhoto("m5", R.drawable.ot_member_photo_5, "椰树沙滩"),
+        MemberPhoto("m4", R.drawable.ot_member_photo_4, "白色小狗"),
+        MemberPhoto("m9", R.drawable.ot_member_photo_9, "城市建筑")
+    )
 
     /** 当前封面候选。旧 homeN 由 [ExtraBookCover] 兼容映射。 */
     val BOOK_COVERS: List<String> = listOf("home0", "home_savings", "home_columns")
-
-    fun memberRes(icon: String?): Int = when (icon) {
-        "m1" -> R.drawable.ot_member_1
-        "m2" -> R.drawable.ot_member_2
-        "m3" -> R.drawable.ot_member_3
-        "m4" -> R.drawable.ot_member_4
-        "m5" -> R.drawable.ot_member_5
-        "m6" -> R.drawable.ot_member_6
-        "m7" -> R.drawable.ot_member_7
-        "m8" -> R.drawable.ot_member_8
-        "m9" -> R.drawable.ot_member_9
-        else -> R.drawable.ot_member_3
-    }
 
     fun coverRes(icon: String?): Int = ExtraBookCover.drawableOf(icon)
 
@@ -174,7 +176,7 @@ internal object ManageIcons {
     }
 
     /** 给圆形图标控件上色：图标 + bg_circle 底色。 */
-    fun apply(view: ImageView, res: Int, detailType: Int, tint: Int) {
+    private fun apply(view: ImageView, res: Int, detailType: Int, tint: Int) {
         val context = view.context
         val padding = context.resources.getDimensionPixelOffset(R.dimen.icon_padding)
         view.setPadding(padding, padding, padding, padding)
@@ -188,16 +190,23 @@ internal object ManageIcons {
 
     /** 图标值可能是图片路径（原版 l3.b.i/j），图片直接铺满，内置图标才上圆底。 */
     fun applyIcon(view: ImageView, icon: String?, res: Int, detailType: Int, tint: Int) {
-        if (CategoryIconBinder.isImage(icon)) {
-            CategoryIconBinder.bind(view, icon, res)
-        } else {
-            apply(view, res, detailType, tint)
-        }
+        if (!CategoryIconBinder.bind(view, icon, res)) apply(view, res, detailType, tint)
     }
 
     /** 成员头像：内置 m1..m9，也支持相册选来的图片路径（原版 MemberIconActivity 的「从相册中选择」）。 */
     fun applyMember(view: ImageView, icon: String?) {
-        CategoryIconBinder.bind(view, icon, memberRes(icon))
+        val path = CategoryIconBinder.pathOf(icon)
+        if (path == null) {
+            val photo = memberPhotos.firstOrNull { it.key == icon } ?: memberPhotos.first()
+            CategoryIconBinder.bind(view, null, photo.drawable)
+        } else {
+            Glide.with(view).load(File(path)).circleCrop().error(memberPhotos.first().drawable).into(view)
+        }
+    }
+
+    fun applyShop(view: ImageView, icon: String?) {
+        val drawable = CategoryIcon.ofOrNull(icon) ?: R.drawable.ot_store
+        applyIcon(view, icon, drawable, 2, 0)
     }
 
     fun applyCategory(view: ImageView, category: CategoryEntity) =
@@ -278,7 +287,7 @@ internal fun bindSubCategoryRow(
 internal fun bindTagRow(binding: DetailTagListItemBinding, tag: TagEntity, selection: ManageSelection? = null) {
     binding.tvName.text = tag.name
     WidgetUtils.setCompoundDrawableStart(
-        binding.tvName, R.drawable.ic_sy_yyf, ManageColors.tagColor(binding.root.context, tag.color)
+        binding.tvName, R.drawable.ot_tag, ManageColors.tagColor(binding.root.context, tag.color)
     )
     bindSelectionCheck(binding.ckb, tag.id, selection)
     binding.imgMove.visibility = View.GONE
@@ -286,16 +295,8 @@ internal fun bindTagRow(binding: DetailTagListItemBinding, tag: TagEntity, selec
 
 /** 商家行（detail_shop_list_item）。 */
 internal fun bindShopRow(binding: DetailShopListItemBinding, shop: ShopEntity, selection: ManageSelection? = null) {
-    val context = binding.root.context
     binding.tvName.text = shop.name
-    val padding = context.resources.getDimensionPixelOffset(R.dimen.icon_padding)
-    binding.img.setPadding(padding, padding, padding, padding)
-    binding.img.setImageDrawable(
-        WidgetUtils.tintedDrawable(context, R.drawable.ic_sy_dmzj, WidgetUtils.colorPrimary(context))
-    )
-    binding.img.background = WidgetUtils.tintedDrawable(
-        context, R.drawable.bg_circle, ContextCompat.getColor(context, R.color.md_theme_surfaceVariant)
-    )
+    ManageIcons.applyShop(binding.img, shop.icon)
     bindSelectionCheck(binding.ckb, shop.id, selection)
     binding.imgMove.visibility = View.GONE
 }

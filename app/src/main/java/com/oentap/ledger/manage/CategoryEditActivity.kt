@@ -2,345 +2,222 @@ package com.oentap.ledger.manage
 
 import android.content.Context
 import android.content.Intent
-import android.content.res.ColorStateList
 import android.os.Bundle
-import android.view.LayoutInflater
-import android.view.Menu
-import android.view.MenuItem
-import android.view.View
-import android.view.ViewGroup
+import android.widget.ImageView
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.GridLayoutManager
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
 import com.oentap.ledger.R
-import com.oentap.ledger.core.base.XxActivity
-import com.oentap.ledger.core.widget.WidgetUtils
-import com.oentap.ledger.data.AppDatabase
+import com.oentap.ledger.core.Settings
+import com.oentap.ledger.core.util.CategoryIcon
+import com.oentap.ledger.core.util.CategoryIconBinder
 import com.oentap.ledger.data.entity.CategoryEntity
 import com.oentap.ledger.data.entity.SubCategoryEntity
-import com.oentap.ledger.databinding.DetailIconListGroupItemBinding
-import com.oentap.ledger.databinding.DetailIconListItemBinding
-import com.oentap.ledger.databinding.DetailTypeBgEditItemBinding
 import com.oentap.ledger.extra.TypeIconCatalog
-import com.oentap.ledger.databinding.DetailTypeEditActivityBinding
 import com.oentap.ledger.misc.PhotoPickHelper
+import com.oentap.ledger.ui.LedgerNotice
 import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.preference.SwitchPreference
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/**
- * 分类编辑 / 新增（原版 setting.type.TypeEditActivity，布局 detail_type_edit_activity.xml）：
- * 名称、图标（网格）、背景色（支出/收入）、所属一级分类（二级分类才显示）。
- *
- * 一级分类与二级分类共用本页面，[SubCategoryEditActivity] 只负责二级分类的入口。
- */
-open class CategoryEditActivity : XxActivity() {
-
-    private lateinit var binding: DetailTypeEditActivityBinding
-
-    private var bookId = 0L
-    private var detailType = 0
-    private var categoryId = 0L
-    private var subId = 0L
+/** 一级和二级分类共用名称、颜色、内置图标及相册入口。 */
+open class CategoryEditActivity : ManageEditActivity() {
+    private val categoryId by lazy { intent.getLongExtra(EXTRA_CATEGORY_ID, 0L) }
+    private val subId by lazy { intent.getLongExtra(EXTRA_SUB_ID, 0L) }
+    private val creating get() = categoryId == 0L && subId == 0L
+    private val isCategory get() = subId == 0L && parentId == 0L
     private var parentId = 0L
+    private var parentName by mutableStateOf("")
+    private var detailType by mutableIntStateOf(0)
+    private var iconKey by mutableStateOf<String?>(null)
+    private var tint by mutableIntStateOf(0)
+    private var applyToChildren by mutableStateOf(false)
+    private var onlyEditIcon = false
+    private val icons = TypeIconCatalog.ICON_DRAWABLES.chunked(5)
 
-    private var iconKey: String? = null
-    private var tint = 0
-
-    private val iconEntries = mutableListOf<IconEntry>()
-    private var paletteAdapter: PaletteAdapter? = null
-
-    /** 原版 TypeEditActivity.java:203 → c4/a.java case18：整页 BigTypeSelectActivity 选择所属大类。 */
-    private val parentPicker = registerForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { result ->
+    private val parentPicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode != RESULT_OK) return@registerForActivityResult
-        val id = result.data?.getLongExtra(BigTypeSelectActivity.RESULT_ID, -1L) ?: -1L
-        if (id <= 0L) return@registerForActivityResult
+        val id = result.data?.getLongExtra(BigTypeSelectActivity.RESULT_ID, -1L) ?: return@registerForActivityResult
         lifecycleScope.launch {
-            AppDatabase.get(this@CategoryEditActivity).categoryDao().find(id)?.let { applyParent(it) }
-        }
-    }
-    private lateinit var photoPicker: PhotoPickHelper
-
-    override fun initContentView() {
-        binding = DetailTypeEditActivityBinding.inflate(layoutInflater)
-        setContentView(binding.root)
-    }
-
-    override fun initView(savedInstanceState: Bundle?) {
-        bookId = intent.getLongExtra(EXTRA_BOOK_ID, 0L).takeIf { it > 0 } ?: manageBookId(this)
-        detailType = intent.getIntExtra(EXTRA_DETAIL_TYPE, 0)
-        categoryId = intent.getLongExtra(EXTRA_CATEGORY_ID, 0L)
-        subId = intent.getLongExtra(EXTRA_SUB_ID, 0L)
-        parentId = intent.getLongExtra(EXTRA_PARENT_ID, 0L)
-
-        setupIconGrid()
-        setupPalette()
-        photoPicker = PhotoPickHelper.create(this, square = true, onPicked = { path ->
-            if (!path.isNullOrEmpty()) {
-                iconKey = path
-                updateIconPreview()
-            }
-        })
-        binding.fab.setOnClickListener { photoPicker.pickFromGallery() }
-        binding.tvType.setOnClickListener { chooseParent() }
-        lifecycleScope.launch { load() }
-    }
-
-    override fun onCreateOptionsMenu(menu: Menu): Boolean {
-        menuInflater.inflate(R.menu.common_action_menu_save, menu)
-        return true
-    }
-
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        if (item.itemId == R.id.action_save) {
-            save()
-            return true
-        }
-        return super.onOptionsItemSelected(item)
-    }
-
-    // ===== 数据 =====
-
-    private val isCategory: Boolean get() = subId == 0L && parentId == 0L
-
-    /** 正在编辑的二级分类名称（只读判断用，原版 TypeManageViewModel.isOnlyEditIcon(item) 按名称特判）。 */
-    private var itemName = ""
-
-    /**
-     * 原版 TypeEditViewModel.isOnlyEditIcon：一级分类永不锁定；借贷(3)/系统(4) 维度以及转账维度里的
-     * 「账户互转」「信用还款」只能改图标，名称不可改（界面上禁用输入框并显示 tv_icon_only_tip）。
-     */
-    private val onlyEditIcon: Boolean
-        get() = when {
-            isCategory -> false
-            detailType == 3 || detailType == 4 -> true
-            detailType == 2 -> itemName == ACCOUNT_TRANSFER || itemName == CREDIT_REPAY
-            else -> false
-        }
-
-    private suspend fun load() {
-        val db = AppDatabase.get(this)
-        var name = ""
-        if (categoryId > 0L) {
-            val category = db.categoryDao().find(categoryId)
-            if (category != null) {
-                name = category.name
-                iconKey = category.icon
-                tint = category.tint
-                detailType = category.detailType
-            }
-        } else if (subId > 0L) {
-            val sub = db.subCategoryDao().find(subId)
-            if (sub != null) {
-                name = sub.name
-                iconKey = sub.icon
-                tint = sub.tint
-                detailType = sub.detailType
-                parentId = sub.categoryId
-                itemName = sub.name
-            }
-        } else if (parentId > 0L) {
-            val parent = db.categoryDao().find(parentId)
-            if (parent != null) {
+            db.categoryDao().find(id)?.let { parent ->
+                parentId = parent.id
+                parentName = parent.name
                 detailType = parent.detailType
-                tint = parent.tint
+                tint = parent.tint.takeIf { it in 0..ManageColors.TINT_COUNT } ?: 0
             }
+        }
+    }
+    private val photoPicker = PhotoPickHelper.create(this, square = true, onPicked = { path ->
+        if (!path.isNullOrEmpty()) iconKey = path
+    }, onError = { toast(this, getString(it)) })
+
+    override suspend fun load(state: Bundle?) {
+        detailType = intent.getIntExtra(EXTRA_DETAIL_TYPE, 0)
+        parentId = intent.getLongExtra(EXTRA_PARENT_ID, 0L)
+        if (categoryId > 0L) {
+            val category = db.categoryDao().find(categoryId) ?: return finish()
+            name = category.name
+            iconKey = category.icon
+            tint = category.tint
+            detailType = category.detailType
+        } else if (subId > 0L) {
+            val sub = db.subCategoryDao().find(subId) ?: return finish()
+            name = sub.name
+            iconKey = sub.icon
+            tint = sub.tint
+            detailType = sub.detailType
+            parentId = sub.categoryId
+            onlyEditIcon = detailType == 3 || detailType == 4 ||
+                (detailType == 2 && (name == ACCOUNT_TRANSFER || name == CREDIT_REPAY))
+        }
+        if (state != null) {
+            parentId = state.getLong(EXTRA_PARENT_ID, parentId)
+            iconKey = state.getString("icon")
+            tint = state.getInt("tint")
+            applyToChildren = state.getBoolean("children")
+        }
+        if (parentId > 0L) db.categoryDao().find(parentId)?.let { parent ->
+            parentName = parent.name
+            detailType = parent.detailType
+            if (creating && state == null) tint = parent.tint
         }
         if (tint !in 0..ManageColors.TINT_COUNT) tint = 0
-        binding.edtName.setText(name)
-        // 原版 TypeEditActivity.initView：isOnlyEditIcon 时禁用名称并显示「仅支持修改图标」提示。
-        // 仅对「编辑已有二级分类」生效；新增时保持可输入，避免借贷/系统维度无法新建。
-        if (onlyEditIcon && subId > 0L) {
-            binding.edtName.isEnabled = false
-            binding.tvIconOnlyTip.visibility = View.VISIBLE
-        }
-        bindTitle()
-        bindParentRow(db)
-        bindPalette()
-        updateIconPreview()
-        if (name.isEmpty()) focusInput(binding.edtName)
     }
 
-    private fun bindTitle() {
-        val creating = categoryId == 0L && subId == 0L
-        toolbar.title = getString(
-            if (creating) R.string.detail_create_type else R.string.detail_edit_type
-        )
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putLong(EXTRA_PARENT_ID, parentId)
+        outState.putString("icon", iconKey)
+        outState.putInt("tint", tint)
+        outState.putBoolean("children", applyToChildren)
+        super.onSaveInstanceState(outState)
     }
 
-    private suspend fun bindParentRow(db: AppDatabase) {
-        // 原版 TypeEditActivity：收入二级分类的「所属大类」行只在「收入大类」开关开启时显示
-        val showParent = !isCategory &&
-            (detailType == 0 || (detailType == 1 && com.oentap.ledger.core.Settings.get(this).showIncomeBig))
-        binding.tvType.visibility = if (showParent) View.VISIBLE else View.GONE
-        if (!showParent) return
-        val parent = db.categoryDao().find(parentId)
-        binding.tvType.setText(parent?.name ?: "")
-    }
-
-    private fun bindPalette() {
-        val show = detailType == 0 || detailType == 1
-        binding.tvBg.visibility = if (show) View.VISIBLE else View.GONE
-        binding.rvBg.visibility = if (show) View.VISIBLE else View.GONE
-        binding.rvScrollbar.visibility = if (show) View.VISIBLE else View.GONE
-        binding.ckbBg.visibility = if (show && isCategory && categoryId > 0L) View.VISIBLE else View.GONE
-        paletteAdapter?.notifyDataSetChanged()
-        binding.rvBg.scrollToPosition(if (tint > 0) tint - 1 else 0)
-    }
-
-    private fun updateIconPreview() {
-        val res = if (isCategory) {
-            ManageIcons.categoryRes(iconKey)
-        } else {
-            // 二级分类的 icon 默认存的是分类名，按名字查图标
-            ManageIcons.subCategoryRes(
-                SubCategoryEntity(
-                    name = binding.edtName.text.toString().trim(),
-                    icon = iconKey,
-                    tint = tint,
-                    detailType = detailType
-                )
-            )
-        }
-        ManageIcons.applyIcon(binding.imgIcon, iconKey, res, detailType, tint)
-    }
-
-    // ===== 图标 / 色板 =====
-
-    private data class IconEntry(val title: Int = 0, val key: String? = null, val res: Int = 0)
-
-    private fun setupIconGrid() {
-        iconEntries.clear()
-        iconEntries.add(IconEntry(title = R.string.icon))
-        // 原版 TypeEditActivity 与 TypeIconActivity 共用 getIconData()：全部 285 个图标一组
-        TypeIconCatalog.ICON_DRAWABLES.forEach { key ->
-            iconEntries.add(IconEntry(key = key, res = ManageIcons.categoryRes(key)))
-        }
-        val grid = GridLayoutManager(this, 5)
-        grid.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
-            override fun getSpanSize(position: Int): Int =
-                if (iconEntries.getOrNull(position)?.key == null) 5 else 1
-        }
-        binding.rvList.layoutManager = grid
-        binding.rvList.adapter = IconAdapter()
-    }
-
-    private fun setupPalette() {
-        paletteAdapter = PaletteAdapter()
-        binding.rvBg.layoutManager = LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
-        // 原版 o1.a.f(context, 2dp)：条目上下各留 2dp（统一补齐）
-        binding.rvBg.addItemDecoration(
-            com.oentap.ledger.core.util.ListSpacing(com.oentap.ledger.core.util.UiUtils.dp(this, 2f))
-        )
-        binding.rvBg.adapter = paletteAdapter
-        binding.rvScrollbar.a(binding.rvBg)
-    }
-
-    private class IconHeaderHolder(val binding: DetailIconListGroupItemBinding) :
-        RecyclerView.ViewHolder(binding.root)
-
-    private class IconHolder(val binding: DetailIconListItemBinding) :
-        RecyclerView.ViewHolder(binding.root)
-
-    private inner class IconAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
-
-        override fun getItemCount(): Int = iconEntries.size
-
-        override fun getItemViewType(position: Int): Int =
-            if (iconEntries[position].key == null) TYPE_HEADER else TYPE_ICON
-
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
-            val inflater = LayoutInflater.from(parent.context)
-            return if (viewType == TYPE_HEADER) {
-                IconHeaderHolder(DetailIconListGroupItemBinding.inflate(inflater, parent, false))
-            } else {
-                IconHolder(DetailIconListItemBinding.inflate(inflater, parent, false))
+    @Composable
+    override fun Content() {
+        val colors = MiuixTheme.colorScheme
+        val focus = LocalFocusManager.current
+        val showParent = !isCategory && (detailType == 0 || (detailType == 1 && Settings.get(this).showIncomeBig))
+        Editor(if (creating) "新增类别" else "编辑类别", if (creating) "添加类别" else "保存修改",
+            onPickIcon = { photoPicker.pickFromGallery() }) {
+            item {
+                NameCard("类别名称", readOnly = onlyEditIcon) { PreviewIcon() }
             }
+            if (onlyEditIcon) item {
+                LedgerNotice("当前类别仅支持修改图标", Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+            }
+            if (showParent) item {
+                GroupCard(getString(R.string.detail_type_belone), parentName) {
+                    parentPicker.launch(BigTypeSelectActivity.create(this@CategoryEditActivity, detailType, bookId))
+                }
+            }
+            if (detailType == 0 || detailType == 1) item {
+                SmallTitle("颜色")
+                Card(Modifier.padding(horizontal = 16.dp)) {
+                    ColorPalette()
+                    if (categoryId > 0L) SwitchPreference(title = getString(R.string.detail_type_icon_bg_all),
+                        checked = applyToChildren, onCheckedChange = { applyToChildren = it })
+                }
+            }
+            item { SmallTitle(getString(R.string.icon)) }
+            items(icons.size) { row ->
+                val top = if (row == 0) 16.dp else 0.dp
+                val bottom = if (row == icons.lastIndex) 16.dp else 0.dp
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                    .background(colors.surfaceContainer, RoundedCornerShape(top, top, bottom, bottom))
+                    .padding(horizontal = 8.dp).padding(top = top / 2, bottom = bottom / 2)) {
+                    icons[row].forEachIndexed { column, key ->
+                        val selected = key == iconKey
+                        Box(Modifier.weight(1f).height(58.dp).clip(RoundedCornerShape(14.dp))
+                            .background(if (selected) colors.primary.copy(.12f) else Color.Transparent)
+                            .selectable(selected) {
+                                focus.clearFocus()
+                                iconKey = key
+                            }, Alignment.Center) {
+                            Icon(painterResource(ManageIcons.categoryRes(key)), "图标 "+ (row * 5 + column + 1),
+                                Modifier.size(25.dp), tint = if (selected) colors.primary else colors.onSurfaceVariantSummary)
+                        }
+                    }
+                    repeat(5 - icons[row].size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+            item { Spacer(Modifier.height(12.dp)) }
         }
+    }
 
-        override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
-            val entry = iconEntries.getOrNull(position) ?: return
-            if (holder is IconHeaderHolder) {
-                holder.binding.tvName.setText(entry.title)
-            } else if (holder is IconHolder) {
-                val context = holder.binding.root.context
-                holder.binding.imgIcon.setImageResource(entry.res)
-                holder.binding.imgIcon.imageTintList = ColorStateList.valueOf(
-                    if (entry.key == iconKey) WidgetUtils.colorPrimary(context)
-                    else WidgetUtils.colorOnSurfaceVariant(context)
-                )
-                holder.binding.root.setOnClickListener {
-                    iconKey = entry.key
-                    updateIconPreview()
-                    notifyDataSetChanged()
+    @Composable
+    private fun PreviewIcon() {
+        val modifier = Modifier.size(44.dp)
+        val key = iconKey
+        if (CategoryIconBinder.isImage(key)) {
+            AndroidView(factory = { ImageView(it) }, update = { CategoryIconBinder.bind(it, key) },
+                modifier = modifier.clip(RoundedCornerShape(12.dp)))
+        } else {
+            val drawable = if (isCategory) ManageIcons.categoryRes(key)
+                else CategoryIcon.ofOrNull(key) ?: CategoryIcon.ofSubItem(name.trim())
+            Icon(painterResource(drawable), null,
+                modifier.background(Color(ManageColors.background(this, detailType, tint)), CircleShape).padding(9.dp),
+                tint = Color(ManageColors.content(this, detailType, tint)))
+        }
+    }
+
+    @Composable
+    private fun ColorPalette() {
+        val colors = MiuixTheme.colorScheme
+        val focus = LocalFocusManager.current
+        val scroll = rememberLazyListState(initialFirstVisibleItemIndex = (tint - 1).coerceAtLeast(0))
+        LaunchedEffect(parentName) { scroll.scrollToItem((tint - 1).coerceAtLeast(0)) }
+        LazyRow(Modifier.fillMaxWidth(), state = scroll, contentPadding = PaddingValues(10.dp)) {
+            items(ManageColors.TINT_COUNT + 1) { index ->
+                val selected = tint == index
+                val ring = if (selected) colors.primary else Color.Transparent
+                val fill = if (index == 0) colors.onSurface.copy(.06f)
+                    else Color(ManageColors.paletteBackground(this@CategoryEditActivity, index))
+                Box(Modifier.size(48.dp).clip(CircleShape).selectable(selected) {
+                    focus.clearFocus()
+                    tint = index
+                }.semantics { contentDescription = if (index == 0) "自动" else "颜色 $index" }
+                    .padding(3.dp).border(2.dp, ring, CircleShape).padding(4.dp).background(fill, CircleShape),
+                    Alignment.Center) {
+                    if (index == 0) Text("自动", fontSize = 12.sp)
+                    else if (selected) Icon(painterResource(R.drawable.ot_check), null, Modifier.size(18.dp),
+                        tint = Color(ManageColors.content(this@CategoryEditActivity, detailType, index)))
                 }
             }
         }
     }
 
-    private class PaletteHolder(val binding: DetailTypeBgEditItemBinding) :
-        RecyclerView.ViewHolder(binding.root)
-
-    private inner class PaletteAdapter : RecyclerView.Adapter<PaletteHolder>() {
-
-        override fun getItemCount(): Int = ManageColors.TINT_COUNT + 1
-
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): PaletteHolder =
-            PaletteHolder(DetailTypeBgEditItemBinding.inflate(LayoutInflater.from(parent.context), parent, false))
-
-        override fun onBindViewHolder(holder: PaletteHolder, position: Int) {
-            val view = holder.binding
-            val context = view.root.context
-            if (position == 0) {
-                view.imgText.visibility = View.VISIBLE
-                view.imgIcon.setImageResource(R.drawable.bg_type_icon_default)
-                view.imgIcon.imageTintList = null
-            } else {
-                view.imgText.visibility = View.GONE
-                view.imgIcon.setImageResource(R.drawable.bg_circle)
-                view.imgIcon.imageTintList = ColorStateList.valueOf(
-                    ManageColors.paletteBackground(context, position)
-                )
-            }
-            view.imgSelect.visibility = if (position == tint) View.VISIBLE else View.GONE
-            view.root.setOnClickListener {
-                tint = position
-                updateIconPreview()
-                notifyDataSetChanged()
-            }
-        }
-    }
-
-    private fun chooseParent() {
-        parentPicker.launch(BigTypeSelectActivity.create(this, detailType, bookId))
-    }
-
-    private fun applyParent(parent: CategoryEntity) {
-        parentId = parent.id
-        detailType = parent.detailType
-        tint = parent.tint
-        binding.tvType.setText(parent.name)
-        bindPalette()
-        updateIconPreview()
-    }
-
-    // ===== 保存 =====
-
-    private fun save() {
-        val name = binding.edtName.text.toString().trim()
+    override suspend fun save(name: String) {
         if (name.isEmpty()) {
             toast(this, getString(R.string.detail_select_type_add_hint))
             return
         }
-        lifecycleScope.launch {
-            if (isCategory) saveCategory(name) else saveSub(name)
-        }
+        if (isCategory) saveCategory(name) else saveSub(name)
     }
 
     private suspend fun saveCategory(name: String) {
-        val db = AppDatabase.get(this)
         val siblings = db.categoryDao().list(detailType).forBook(bookId) { it.bookId }
         if (siblings.any { it.name == name && it.id != categoryId }) {
             toast(this, getString(R.string.detail_select_type_add_error_name))
@@ -359,9 +236,9 @@ open class CategoryEditActivity : XxActivity() {
             db.detailDao().updateTypeName(entity.id, name)
         } else {
             entity.order = (siblings.maxOfOrNull { it.order } ?: -1L) + 1L
-            db.categoryDao().insert(entity)
+            entity.id = db.categoryDao().insert(entity)
         }
-        if (editing && binding.ckbBg.isChecked) {
+        if (editing && applyToChildren) {
             db.subCategoryDao().listByCategory(entity.id).forEach { sub ->
                 sub.tint = tint
                 db.subCategoryDao().update(sub)
@@ -371,7 +248,6 @@ open class CategoryEditActivity : XxActivity() {
     }
 
     private suspend fun saveSub(name: String) {
-        val db = AppDatabase.get(this)
         val existing = if (subId > 0L) db.subCategoryDao().find(subId) else null
         // 注意：entity 与 existing 是同一个实例，下面会改写 categoryId，所以旧值必须先存下来。
         val oldParentId = existing?.categoryId ?: 0L
@@ -404,7 +280,7 @@ open class CategoryEditActivity : XxActivity() {
             }
         } else {
             entity.order = (siblings.maxOfOrNull { it.order } ?: -1L) + 1L
-            db.subCategoryDao().insert(entity)
+            entity.id = db.subCategoryDao().insert(entity)
         }
         deliverResult(entity.id)
     }
@@ -415,8 +291,6 @@ open class CategoryEditActivity : XxActivity() {
     }
 
     companion object {
-        private const val TYPE_HEADER = 0
-        private const val TYPE_ICON = 1
         private const val RESULT_ID = "result"
 
         /** 转账维度中只允许改图标的两个内置二级分类（原版按名称硬编码判断）。 */
