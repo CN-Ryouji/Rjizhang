@@ -28,6 +28,17 @@ class UpdateCheckerTest {
         assertEquals("更新说明", remote.notes)
     }
 
+    @Test fun checksThePublicReleaseRedirectWhenApiIsUnavailable() {
+        val url = "$releases/tag/v0.0.15"
+        val remote = requireNotNull(UpdateChecker.parseLatestRedirect(url, "0.0.14"))
+        assertTrue(remote.isNewer)
+        assertEquals(url, remote.url)
+        assertFalse(UpdateChecker.parseLatestRedirect(url, "0.0.15")!!.isNewer)
+        assertNull(UpdateChecker.parseLatestRedirect(null, "0.0.14"))
+        assertNull(UpdateChecker.parseLatestRedirect("https://example.org/releases/tag/v9.9.9", "0.0.14"))
+        assertNull(UpdateChecker.parseLatestRedirect("$releases/tag/v0.0.15-beta", "0.0.14"))
+    }
+
     @Test fun fallsBackToReleaseWhenApkIsMissing() {
         val body = """{"tag_name":"v0.1.0","assets":[],"body":null}"""
         val remote = requireNotNull(UpdateChecker.parseRelease(body, "0.0.14"))

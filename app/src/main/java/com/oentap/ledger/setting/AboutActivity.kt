@@ -112,7 +112,8 @@ class AboutActivity : GlassPage() {
             !remote.isNewer -> SettingNav.toast(this, R.string.setting_update_already_last)
             else -> SettingNav.confirm(
                 this, getString(R.string.setting_update_title, remote.versionName),
-                remote.notes, R.string.setting_update_btn_download
+                remote.notes.ifBlank { getString(R.string.setting_update_github) },
+                R.string.setting_update_btn_download
             ) {
                 try {
                     startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(remote.url)))
