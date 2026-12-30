@@ -13,8 +13,6 @@ import com.oentap.ledger.databinding.AccountDetailActivityHeaderBinding
 import com.oentap.ledger.databinding.DetailListItemBinding
 import com.oentap.ledger.databinding.MainHomeDayHeaderBinding
 import com.oentap.ledger.detail.DetailFormat
-import com.oentap.ledger.detail.DetailRowRenderer
-import com.oentap.ledger.detail.styleDetailRow
 
 /**
  * 账户详情列表：账户信息头 + 日分组标题 + 明细行。
@@ -22,9 +20,9 @@ import com.oentap.ledger.detail.styleDetailRow
  */
 class AccountDetailAdapter(
     private val bindHeader: (AccountDetailActivityHeaderBinding) -> Unit,
-    private val onClick: (DetailEntity) -> Unit,
-    private val onLongClick: (DetailEntity) -> Unit
-) : RecyclerView.Adapter<RecyclerView.ViewHolder>(), BatchSelectAdapter {
+    onClick: (DetailEntity) -> Unit,
+    onLongClick: (DetailEntity) -> Unit
+) : BatchSelectAdapter(onClick, onLongClick) {
 
     private sealed class Item {
         object Header : Item()
@@ -35,35 +33,6 @@ class AccountDetailAdapter(
     private val items = mutableListOf<Item>()
     private var compact = false
     private var hideAmount = false
-
-    override var selectionMode: Boolean = false
-    override val selected: MutableSet<Long> = mutableSetOf()
-    override var onSelectionChanged: (() -> Unit)? = null
-    val renderer = DetailRowRenderer()
-    override val accountNames get() = renderer.accountNames
-
-    override fun toggleSelect(detail: DetailEntity) {
-        if (!selected.add(detail.id)) selected.remove(detail.id)
-        notifySelectionChanged()
-    }
-
-    override fun selectAll(details: List<DetailEntity>) {
-        selected.clear()
-        selected.addAll(details.map { it.id })
-        notifySelectionChanged()
-    }
-
-    override fun clearSelection() {
-        selected.clear()
-        notifySelectionChanged()
-    }
-
-    override fun notifySelectionChanged() {
-        notifyDataSetChanged()
-        // 批量条（DetailBatchBars）靠这个回调刷新「已选 N 笔 / 合计金额」；
-        // 原版 account/vm/b 每次勾选都会 notifyItemChanged 并重算汇总，缺这一行会只亮选择框不更新计数。
-        onSelectionChanged?.invoke()
-    }
 
     fun submit(groups: List<DayGroup>, compact: Boolean, hideAmount: Boolean) {
         this.compact = compact
@@ -137,18 +106,8 @@ class AccountDetailAdapter(
     ) : RecyclerView.ViewHolder(binding.root) {
 
         fun bind(detail: DetailEntity, position: Int) {
-            styleDetailRow(binding, position)
-            renderer.bind(binding, detail, selectable = selectionMode, checked = detail.id in selected)
-            binding.ckb.setOnClickListener { toggleSelect(detail) }
-            binding.root.setOnClickListener {
-                if (selectionMode) toggleSelect(detail) else onClick(detail)
-            }
-            binding.root.setOnLongClickListener {
-                if (selectionMode) toggleSelect(detail) else onLongClick(detail)
-                true
-            }
+            bindDetail(binding, detail, position)
         }
-
     }
 
     companion object {

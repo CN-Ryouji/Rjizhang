@@ -1,50 +1,90 @@
 package com.oentap.ledger.detail
 
-import com.oentap.ledger.ui.showLedgerMessage
-import com.oentap.ledger.ui.chooseOne
 import android.content.Intent
+import android.view.View
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.state.ToggleableState
+import androidx.core.graphics.ColorUtils
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.updatePadding
 import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.RecyclerView
 import com.oentap.ledger.R
 import com.oentap.ledger.core.Settings
+import com.oentap.ledger.core.base.GlassViewActivity
 import com.oentap.ledger.core.util.AmountUtils
-import com.oentap.ledger.core.util.InsetsUtils
 import com.oentap.ledger.data.AppDatabase
 import com.oentap.ledger.data.entity.DetailEntity
 import com.oentap.ledger.data.entity.DetailLinkEntity
 import com.oentap.ledger.data.repo.LedgerRepository
 import com.oentap.ledger.databinding.DetailBatchEditLayoutBinding
+import com.oentap.ledger.databinding.DetailListItemBinding
 import com.oentap.ledger.extra.ExtraReconciliation
+import com.oentap.ledger.ui.BatchAction
+import com.oentap.ledger.ui.BatchActionBar
+import com.oentap.ledger.ui.bindBatchCheck
+import com.oentap.ledger.ui.chooseOne
+import com.oentap.ledger.ui.ledgerContent
+import com.oentap.ledger.ui.showLedgerMessage
 import kotlinx.coroutines.launch
 
-/**
- * 批量操作条（原版 detail/base/l.java 的批量助手 mBatchUiHelper）。
- *
- * 明细列表页与搜索页共用同一套行为：页面只负责提供当前加载的明细、所属账本和刷新回调，
- * 进入/退出批量模式的页面修饰（隐藏 FAB、日期条、关联组底部条等）通过 [onChrome] 通知页面。
- */
-/**
- * 批量条需要的适配器能力：明细列表页（DetailListAdapter）、搜索页、日历页（CalendarDayAdapter）共用。
- */
-interface BatchSelectAdapter {
-    var selectionMode: Boolean
-    val selected: MutableSet<Long>
-    var onSelectionChanged: (() -> Unit)?
-    /** 导出 CSV 时用：账户 id → 账户名。 */
-    val accountNames: Map<Long, String>
+/** 明细、搜索、账户、日历和报表等列表的批量选择。 */
+abstract class BatchSelectAdapter(
+    private val onClick: (DetailEntity) -> Unit,
+    private val onLongClick: (DetailEntity) -> Unit
+) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+    val renderer = DetailRowRenderer()
+    var selectionMode = false
+        internal set
+    internal val selected = linkedSetOf<Long>()
+    internal var onSelectionChanged: (() -> Unit)? = null
 
-    fun toggleSelect(detail: DetailEntity)
-    fun selectAll(details: List<DetailEntity>)
-    fun clearSelection()
+    internal fun select(details: List<DetailEntity>) {
+        selected.clear()
+        details.mapTo(selected) { it.id }
+        notifyDataSetChanged()
+        onSelectionChanged?.invoke()
+    }
 
-    /** 选中态变化后的刷新（通常= notifyDataSetChanged）。 */
-    fun notifySelectionChanged()
+    protected fun bindDetail(binding: DetailListItemBinding, detail: DetailEntity, position: Int) {
+        styleDetailRow(binding, position)
+        renderer.bind(binding, detail, selectable = selectionMode)
+        val checked = selectionMode && detail.id in selected
+        binding.ckb.visibility = View.GONE
+        binding.batchCheck.bindBatchCheck(if (selectionMode) ToggleableState(checked) else null, binding.root)
+        val context = binding.root.context
+        val cardColor = context.getColor(R.color.settings_card)
+        binding.root.setCardBackgroundColor(if (checked) {
+            ColorUtils.blendARGB(cardColor, context.getColor(R.color.md_theme_primary), .14f)
+        } else cardColor)
+        binding.root.isSelected = checked
+        binding.root.setOnClickListener {
+            if (selectionMode) {
+                if (!selected.remove(detail.id)) selected.add(detail.id)
+                notifyItemChanged(position)
+                onSelectionChanged?.invoke()
+            } else onClick(detail)
+        }
+        binding.root.setOnLongClickListener {
+            if (selectionMode) it.performClick() else onLongClick(detail)
+            true
+        }
+    }
 }
 
 class DetailBatchBars(
     private val activity: AppCompatActivity,
     private val binding: DetailBatchEditLayoutBinding,
     private val adapter: BatchSelectAdapter,
+    private val list: RecyclerView,
     /** 当前列表里已加载的明细（全选 / 金额合计 / 批量操作的数据源）。 */
     private val details: () -> List<DetailEntity>,
     /** 当前账本（迁移时排除自己）。 */
@@ -55,67 +95,93 @@ class DetailBatchBars(
     private val onChrome: (Boolean) -> Unit = {}
 ) {
 
-    var selectionMode: Boolean = false
-        private set
+    private data class Selection(val count: Int = 0, val total: Int = 0, val summary: String = "")
+
+    private var selection by mutableStateOf(Selection())
+    private var normalPadding = list.paddingBottom
+    val selectionMode get() = adapter.selectionMode
 
     fun setup() {
-        binding.root.visibility = android.view.View.GONE
-        adapter.onSelectionChanged = { if (selectionMode) update() }
-        // 原版 u2.b.b(0, layoutEdit)：批量条底部 padding = 导航栏 inset（绝对值，幂等）
-        InsetsUtils.setNavigationBarPadding(binding.root)
-        binding.ckbAll.setOnClickListener {
-            if (binding.ckbAll.isChecked) adapter.selectAll(details()) else adapter.clearSelection()
+        adapter.onSelectionChanged = ::update
+        val actions = listOf(
+            BatchAction(activity.getString(R.string.action_edit), R.drawable.ot_edit, run = ::openBatchEdit),
+            BatchAction(activity.getString(R.string.action_check), R.drawable.ot_check, run = ::markSelectedChecked),
+            BatchAction(activity.getString(R.string.action_migrate), R.drawable.ic_book_move, run = ::migrateSelected),
+            BatchAction(activity.getString(R.string.action_export), R.drawable.ic_export, run = ::exportSelected),
+            BatchAction(activity.getString(R.string.detail_merge), R.drawable.ic_merge, minCount = 2, run = ::mergeSelected),
+            BatchAction(activity.getString(R.string.detail_link), R.drawable.ic_link, minCount = 2, run = ::linkSelected),
+            BatchAction(activity.getString(R.string.action_delete), R.drawable.ot_trash,
+                destructive = true, run = ::confirmDeleteSelected)
+        )
+        binding.root.ledgerContent {
+            Box(if (activity is GlassViewActivity) Modifier else Modifier.navigationBarsPadding()) {
+                BatchActionBar(
+                    count = selection.count,
+                    total = selection.total,
+                    countLabel = activity.getString(R.string.batch_count, selection.count),
+                    actions = actions,
+                    onSelectAll = { adapter.select(if (it) details() else emptyList()) },
+                    onCancel = ::exit,
+                    summary = selection.summary
+                )
+            }
         }
-        binding.tvRemove.setOnClickListener { confirmDeleteSelected() }
-        binding.tvCheck.setOnClickListener { markSelectedChecked() }
-        binding.tvEdit.setOnClickListener { openBatchEdit() }
-        binding.tvMigrate.setOnClickListener { migrateSelected() }
-        binding.tvMerge.setOnClickListener { mergeSelected() }
-        binding.tvLink.setOnClickListener { linkSelected() }
-        binding.tvExport.setOnClickListener { exportSelected() }
+        // GlassViewActivity 的内容已经在系统安全区内。其余列表保留各自的普通模式留白。
+        if (activity !is GlassViewActivity) {
+            val basePadding = list.paddingBottom
+            ViewCompat.setOnApplyWindowInsetsListener(list) { _, insets ->
+                normalPadding = basePadding + insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
+                updatePadding()
+                insets
+            }
+            ViewCompat.requestApplyInsets(list)
+        }
+        binding.root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updatePadding() }
     }
 
-    /** 进入批量模式；[preSelect] 非空时预选该笔（长按进入）。 */
+    private fun updatePadding() {
+        val padding = if (selectionMode) maxOf(normalPadding, binding.root.height) else normalPadding
+        if (list.paddingBottom != padding) list.updatePadding(bottom = padding)
+    }
+
+    /** 长按进入时预选该笔，关联组的批量入口则从空选择开始。 */
     fun enter(preSelect: DetailEntity? = null) {
-        if (selectionMode) return
-        selectionMode = true
+        if (selectionMode || details().isEmpty()) return
         adapter.selectionMode = true
-        preSelect?.let { adapter.selected.add(it.id) }
-        adapter.notifySelectionChanged()
-        binding.root.visibility = android.view.View.VISIBLE
+        adapter.select(listOfNotNull(preSelect))
+        binding.root.visibility = View.VISIBLE
         onChrome(true)
-        update()
+        updatePadding()
     }
 
     fun exit() {
         if (!selectionMode) return
-        selectionMode = false
         adapter.selectionMode = false
-        adapter.clearSelection()
-        binding.root.visibility = android.view.View.GONE
+        adapter.select(emptyList())
+        binding.root.visibility = View.GONE
         onChrome(false)
+        updatePadding()
     }
 
-    /** 刷新「已选 N 笔 / 合计 / 全选 / 按钮可用态」（原版批量条）。 */
     fun update() {
         if (!selectionMode) return
-        val list = details()
-        val count = adapter.selected.size
-        binding.tvCount.text = activity.getString(R.string.batch_count, count)
-        val total = list.filter { adapter.selected.contains(it.id) }
-            .filter { it.detailType == DetailEntity.TYPE_SPEEDING }
-            .sumOf { it.amount }
+        val rows = details()
+        if (rows.isEmpty()) {
+            exit()
+            return
+        }
+        val selected = rows.filter { it.id in adapter.selected }
+        // 搜索、过滤和编辑可能让原先选中的明细不再属于当前列表。
+        if (selected.size != adapter.selected.size) {
+            adapter.selected.retainAll(selected.mapTo(mutableSetOf()) { it.id })
+        }
         val settings = Settings.get(activity)
-        binding.tvAmount.text = if (settings.hideAmount) DetailFormat.HIDE_TEXT else AmountUtils.display(total, settings.amountCompact)
-        binding.ckbAll.isChecked = count > 0 && count == list.size
-        val enabled = count > 0
-        binding.tvRemove.isEnabled = enabled
-        binding.tvCheck.isEnabled = enabled
-        binding.tvEdit.isEnabled = enabled
-        binding.tvExport.isEnabled = enabled
-        binding.tvMigrate.isEnabled = enabled
-        binding.tvMerge.isEnabled = count >= 2
-        binding.tvLink.isEnabled = count >= 2
+        val summary = selected.groupBy { it.detailType }.toSortedMap().entries.joinToString("  ·  ") { (type, items) ->
+            val amount = if (settings.hideAmount) DetailFormat.HIDE_TEXT
+                else AmountUtils.display(items.sumOf(DetailGrouping::sumAmount), settings.amountCompact)
+            batchTypeLabel(type) + " " + amount
+        }
+        selection = Selection(selected.size, rows.size, summary)
     }
 
     // ---------------- 批量操作 ----------------
@@ -188,6 +254,7 @@ class DetailBatchBars(
         DetailEntity.TYPE_INCOME -> "收入"
         DetailEntity.TYPE_TRANSFER -> "转账"
         DetailEntity.TYPE_BORROW -> "借贷"
+        DetailEntity.TYPE_SYSTEM -> activity.getString(R.string.system)
         else -> "支出"
     }
 
@@ -198,7 +265,10 @@ class DetailBatchBars(
         activity.lifecycleScope.launch {
             val db = AppDatabase.get(activity)
             val books = db.accountBookDao().all().filter { it.id != bookId() }
-            if (books.isEmpty()) return@launch
+            if (books.isEmpty()) {
+                Toast.makeText(activity, "请先创建另一个账本，再迁移明细", Toast.LENGTH_SHORT).show()
+                return@launch
+            }
             val names = books.map { it.name }.toTypedArray()
             activity.chooseOne(activity.getString(R.string.action_migrate), names.toList(), -1) { which ->
                 activity.lifecycleScope.launch {
@@ -281,17 +351,12 @@ class DetailBatchBars(
         val selected = adapter.selected.toSet()
         val list = details().filter { selected.contains(it.id) }
         if (list.isEmpty()) return
-        val accounts = adapter.accountNames
+        val accounts = adapter.renderer.accountNames
         val fmt = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault())
         val sb = StringBuilder()
         sb.append("日期,类型,分类,账户,金额,备注\n")
         list.forEach { d ->
-            val type = when (d.detailType) {
-                DetailEntity.TYPE_INCOME -> "收入"
-                DetailEntity.TYPE_TRANSFER -> "转账"
-                DetailEntity.TYPE_BORROW -> "借贷"
-                else -> "支出"
-            }
+            val type = batchTypeLabel(d.detailType)
             sb.append(fmt.format(java.util.Date(d.time))).append(',')
                 .append(type).append(',')
                 .append(d.typeName ?: "").append(',')

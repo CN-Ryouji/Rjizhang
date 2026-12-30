@@ -14,8 +14,6 @@ import com.oentap.ledger.databinding.DetailListItemBinding
 import com.oentap.ledger.detail.BatchSelectAdapter
 import com.oentap.ledger.detail.DetailFormat
 import com.oentap.ledger.detail.DetailGroup
-import com.oentap.ledger.detail.DetailRowRenderer
-import com.oentap.ledger.detail.styleDetailRow
 
 /**
  * 预算详情列表适配器（原版把 budget_detail_header 作为 SwipeRecyclerView 的 header 加入）。
@@ -25,40 +23,12 @@ import com.oentap.ledger.detail.styleDetailRow
  */
 internal class BudgetDetailAdapter(
     private val bindHeader: (BudgetDetailHeaderBinding) -> Unit,
-    private val onItemClick: (DetailEntity) -> Unit,
-    private val onItemLongClick: (DetailEntity) -> Unit
-) : RecyclerView.Adapter<RecyclerView.ViewHolder>(), BatchSelectAdapter {
-
-    val renderer = DetailRowRenderer(showDate = false)
+    onItemClick: (DetailEntity) -> Unit,
+    onItemLongClick: (DetailEntity) -> Unit
+) : BatchSelectAdapter(onItemClick, onItemLongClick) {
 
     private val rows = mutableListOf<Row>()
     private val currentDetails = mutableListOf<DetailEntity>()
-
-    override var selectionMode: Boolean = false
-    override val selected: MutableSet<Long> = mutableSetOf()
-    override var onSelectionChanged: (() -> Unit)? = null
-    override val accountNames: Map<Long, String> get() = renderer.accountNames
-
-    override fun toggleSelect(detail: DetailEntity) {
-        if (!selected.add(detail.id)) selected.remove(detail.id)
-        notifySelectionChanged()
-    }
-
-    override fun selectAll(details: List<DetailEntity>) {
-        selected.clear()
-        selected.addAll(details.map { it.id })
-        notifySelectionChanged()
-    }
-
-    override fun clearSelection() {
-        selected.clear()
-        notifySelectionChanged()
-    }
-
-    override fun notifySelectionChanged() {
-        notifyDataSetChanged()
-        onSelectionChanged?.invoke()
-    }
 
     /** 当前列表已加载的明细（批量条全选 / 合计 / 操作数据源）。 */
     fun details(): List<DetailEntity> = currentDetails
@@ -107,8 +77,7 @@ internal class BudgetDetailAdapter(
             is Row.Group -> bindGroup(holder as GroupHolder, row.group)
             is Row.Item -> {
                 holder as ItemHolder
-                styleDetailRow(holder.binding, position)
-                bindItem(holder, row.detail)
+                bindDetail(holder.binding, row.detail, position)
             }
         }
     }
@@ -130,23 +99,6 @@ internal class BudgetDetailAdapter(
         binding.tvSpeeding.visibility = if (group.expense > 0.0) View.VISIBLE else View.GONE
         binding.tvSpeeding.text =
             if (hide) DetailFormat.HIDE_TEXT else AmountUtils.display(group.expense, compact)
-    }
-
-    private fun bindItem(holder: ItemHolder, detail: DetailEntity) {
-        renderer.bind(
-            holder.binding,
-            detail,
-            selectable = selectionMode,
-            checked = selected.contains(detail.id)
-        )
-        holder.binding.ckb.setOnClickListener { toggleSelect(detail) }
-        holder.binding.root.setOnClickListener {
-            if (selectionMode) toggleSelect(detail) else onItemClick(detail)
-        }
-        holder.binding.root.setOnLongClickListener {
-            if (selectionMode) toggleSelect(detail) else onItemLongClick(detail)
-            true
-        }
     }
 
     private class HeaderHolder(val binding: BudgetDetailHeaderBinding) :

@@ -58,9 +58,12 @@ class MemberManageActivity : ManageActivity() {
         }
         batchBar = ManageBatchBar(
             layout = binding.layoutEdit,
-            onSelectAll = { checked -> selectAll(checked) },
-            onCopy = { copySelectedToBook() },
-            onDelete = { confirmBatchDelete() }
+            selection = selection,
+            visibleIds = { members.map { it.id } },
+            onSelectionChanged = ::refreshSelection,
+            onCancel = ::exitBatch,
+            onCopy = ::copySelectedToBook,
+            onDelete = ::confirmBatchDelete
         )
     }
 
@@ -79,6 +82,7 @@ class MemberManageActivity : ManageActivity() {
     private suspend fun reload() {
         allMembers.clear()
         allMembers.addAll(AppDatabase.get(this).memberDao().all().forBook(bookId) { it.bookId })
+        if (batchMode) selection.retainAll(allMembers.mapTo(HashSet()) { it.id })
         applyFilter()
         // 成员名字会显示在明细行第二行（item_show_member），改动后刷新进程内缓存
         com.oentap.ledger.core.util.MemberNamesCache.refresh(this)
@@ -91,8 +95,7 @@ class MemberManageActivity : ManageActivity() {
         } else {
             members.addAll(allMembers.filter { it.name.contains(keyword, ignoreCase = true) })
         }
-        adapter.notifyDataSetChanged()
-        if (::batchBar.isInitialized) batchBar.update(selection.size)
+        refreshSelection()
     }
 
     private fun persistOrder() {
@@ -244,13 +247,7 @@ class MemberManageActivity : ManageActivity() {
 
     private fun refreshSelection() {
         adapter.notifyDataSetChanged()
-        if (::batchBar.isInitialized) batchBar.update(selection.size)
-    }
-
-    private fun selectAll(checked: Boolean) {
-        selection.clear()
-        if (checked) selection.addAll(members.map { it.id })
-        refreshSelection()
+        if (batchMode) batchBar.update()
     }
 
     private fun confirmBatchDelete() {
@@ -274,7 +271,6 @@ class MemberManageActivity : ManageActivity() {
                 toast(this@MemberManageActivity, getString(R.string.delete_success))
                 selection.clear()
                 reload()
-                batchBar.update(0)
             }
         }
     }
@@ -293,7 +289,6 @@ class MemberManageActivity : ManageActivity() {
                     toast(this@MemberManageActivity, getString(R.string.copy_success))
                     selection.clear()
                     reload()
-                    batchBar.update(0)
                 }
             }
         }
@@ -331,12 +326,7 @@ class MemberManageActivity : ManageActivity() {
                 holder.binding.tvName.text = member.name
                 holder.binding.tvDefault.visibility = if (member.isDefault) View.VISIBLE else View.GONE
                 ManageIcons.applyMember(holder.binding.img, member.icon)
-                if (batchMode) {
-                    holder.binding.ckb.visibility = View.VISIBLE
-                    holder.binding.ckb.isChecked = selection.contains(member.id)
-                } else {
-                    holder.binding.ckb.visibility = View.GONE
-                }
+                bindSelectionCheck(holder.binding.root, holder.binding.ckb, member.id, if (batchMode) selection else null)
                 holder.binding.root.setOnClickListener {
                     val index = holder.bindingAdapterPosition
                     if (index != RecyclerView.NO_POSITION) onMemberClick(index)

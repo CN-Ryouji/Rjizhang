@@ -1,9 +1,12 @@
 package com.oentap.ledger.manage
 
-import com.oentap.ledger.widget.BookSelectSheet
 import android.content.Context
 import android.view.View
 import android.view.animation.AnimationUtils
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.state.ToggleableState
 import com.oentap.ledger.R
 import com.oentap.ledger.data.AppDatabase
 import com.oentap.ledger.data.entity.AccountBookEntity
@@ -15,14 +18,10 @@ import com.oentap.ledger.data.entity.SubCategoryEntity
 import com.oentap.ledger.data.entity.TagEntity
 import com.oentap.ledger.data.entity.TagGroupEntity
 import com.oentap.ledger.databinding.DetailTypeBatchEditLayoutBinding
-
-/**
- * 管理页的批量操作。
- *
- * 对应原版：
- * * 批量模式 BaseManageViewModel.mSelectSet / selectAll / selectNone / copyAll / deleteAll；
- * * 批量底栏 BaseManageActivity.initBatchEditLayout + detail_type_batch_edit_layout。
- */
+import com.oentap.ledger.ui.BatchAction
+import com.oentap.ledger.ui.BatchActionBar
+import com.oentap.ledger.ui.ledgerContent
+import com.oentap.ledger.widget.BookSelectSheet
 
 /** 批量模式的选择集合（按实体 id 记录，列表重载后仍然有效）。 */
 internal class ManageSelection {
@@ -31,8 +30,6 @@ internal class ManageSelection {
 
     val size: Int get() = ids.size
 
-    val isEmpty: Boolean get() = ids.isEmpty()
-
     fun contains(id: Long): Boolean = ids.contains(id)
 
     /** 反选（原版 BaseManageViewModel.selectItem）。 */
@@ -40,13 +37,19 @@ internal class ManageSelection {
         if (!ids.remove(id)) ids.add(id)
     }
 
-    fun addAll(values: Collection<Long>) {
-        ids.addAll(values)
+    /** 只改变当前分组或搜索结果，保留其它分组中已经勾选的项目。 */
+    fun selectAll(values: Collection<Long>, checked: Boolean) {
+        if (checked) ids.addAll(values) else ids.removeAll(values.toSet())
     }
 
-    /** 取消选中一组（原版 BaseManageViewModel.selectGroup 的 removeAll 分支）。 */
-    fun removeAll(values: Collection<Long>) {
-        ids.removeAll(values)
+    fun groupState(values: Collection<Long>): ToggleableState = when (values.count(::contains)) {
+        0 -> ToggleableState.Off
+        values.size -> ToggleableState.On
+        else -> ToggleableState.Indeterminate
+    }
+
+    fun retainAll(values: Set<Long>) {
+        ids.retainAll(values)
     }
 
     fun clear() {
@@ -62,19 +65,39 @@ internal class ManageSelection {
  */
 internal class ManageBatchBar(
     private val layout: DetailTypeBatchEditLayoutBinding,
-    private val onSelectAll: (Boolean) -> Unit,
-    private val onCopy: () -> Unit,
-    private val onDelete: () -> Unit,
+    private val selection: ManageSelection,
+    private val visibleIds: () -> List<Long>,
+    private val onSelectionChanged: () -> Unit,
+    onCancel: () -> Unit,
+    onCopy: () -> Unit,
+    onDelete: () -> Unit,
     onGroup: (() -> Unit)? = null
 ) {
+    private var count by mutableIntStateOf(0)
+    private var total by mutableIntStateOf(0)
+    private var selectedInScope by mutableIntStateOf(0)
 
     init {
-        layout.tvGroup.visibility = if (onGroup == null) View.GONE else View.VISIBLE
-        onGroup?.let { groupClick -> layout.tvGroup.setOnClickListener { groupClick() } }
-        layout.tvCopy.setOnClickListener { onCopy() }
-        layout.tvDelete.setOnClickListener { onDelete() }
-        layout.ckbAll.setOnCheckedChangeListener { _, checked -> onSelectAll(checked) }
-        update(0)
+        val context = layout.root.context
+        val actions = buildList {
+            add(BatchAction(context.getString(R.string.action_copy_book), R.drawable.ot_book, run = onCopy))
+            if (onGroup != null) {
+                add(BatchAction(context.getString(R.string.action_group), R.drawable.ot_layers, run = onGroup))
+            }
+            add(BatchAction(context.getString(R.string.action_delete), R.drawable.ot_trash,
+                destructive = true, run = onDelete))
+        }
+        layout.root.ledgerContent {
+            BatchActionBar(
+                count = count,
+                total = total,
+                selectedInScope = selectedInScope,
+                countLabel = "已选 $count 项",
+                actions = actions,
+                onSelectAll = ::selectAll,
+                onCancel = onCancel
+            )
+        }
     }
 
     fun show(animate: Boolean = true) {
@@ -87,23 +110,33 @@ internal class ManageBatchBar(
     }
 
     fun hide(animate: Boolean = true) {
-        layout.ckbAll.isChecked = false
         layout.root.visibility = View.GONE
         if (animate) {
             layout.root.startAnimation(
                 AnimationUtils.loadAnimation(layout.root.context, R.anim.slide_out_to_bottom)
             )
         }
-        update(0)
     }
 
-    /** 刷新数量与按钮可用态（原版观察 selectSet 的回调）。 */
-    fun update(count: Int) {
-        val enabled = count > 0
-        layout.tvDelete.isEnabled = enabled
-        layout.tvCopy.isEnabled = enabled
-        layout.tvGroup.isEnabled = enabled
-        layout.tvCount.text = count.toString()
+    private fun selectAll(checked: Boolean) {
+        selection.selectAll(visibleIds(), checked)
+        onSelectionChanged()
+    }
+
+    /** 再次点当前分组与底部的全选作用于同一批项目。 */
+    fun toggleGroup() {
+        if (total == 0) {
+            toast(layout.root.context, "当前分组暂无可选项")
+            return
+        }
+        selectAll(selectedInScope < total)
+    }
+
+    fun update() {
+        val visible = visibleIds()
+        count = selection.size
+        total = visible.size
+        selectedInScope = visible.count(selection::contains)
     }
 }
 

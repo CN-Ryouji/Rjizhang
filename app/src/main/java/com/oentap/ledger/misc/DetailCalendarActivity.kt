@@ -109,7 +109,7 @@ class DetailCalendarActivity : BaseActivity() {
     private fun setupToolbar() {
         binding.layoutEdit.root.visibility = View.GONE
         binding.toolbar.ledgerContent {
-            LedgerHeader(DetailFormat.monthTitle(year, month), ::finish, ::showMonthPicker, back = true) {
+            LedgerHeader(DetailFormat.monthTitle(year, month), ::performBackPressed, ::showMonthPicker, back = true) {
                 val active = filterModel?.isEmpty == false
                 RoundAction(if (active) R.drawable.ot_filter_active else R.drawable.ot_filter, "筛选") {
                     SearchFilterActivity.startForResult(this@DetailCalendarActivity, filterModel, REQUEST_FILTER, SearchFilterActivity.FROM_CALENDAR)
@@ -144,13 +144,7 @@ class DetailCalendarActivity : BaseActivity() {
 
     private fun setupList() {
         adapter = CalendarDayAdapter(
-            onItemClick = { detail ->
-                if (::batchBars.isInitialized && batchBars.selectionMode) {
-                    adapter.toggleSelect(detail)
-                } else {
-                    DetailCreateActivity.startEdit(this, detail.id)
-                }
-            },
+            onItemClick = { detail -> DetailCreateActivity.startEdit(this, detail.id) },
             onItemLongClick = { detail ->
                 DetailActions.show(this, detail, onBatch = {
                     if (::batchBars.isInitialized) batchBars.enter(detail)
@@ -175,6 +169,7 @@ class DetailCalendarActivity : BaseActivity() {
             this,
             binding.layoutEdit,
             adapter,
+            binding.rvList,
             { adapter.currentItems },
             { bookId },
             { reloadCurrent() },
@@ -218,15 +213,6 @@ class DetailCalendarActivity : BaseActivity() {
 
     /** 导航栏内边距（原版 u2.b）：列表底部让出批量条高度 + 导航栏，FAB / 今天按钮同样抬高。 */
     private fun applyInsets() {
-        val baseBottom = com.oentap.ledger.core.util.UiUtils.dp(this, 84f)
-        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(binding.rvList) { view, insets ->
-            val bottom =
-                insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars()).bottom
-            view.setPadding(view.paddingLeft, view.paddingTop, view.paddingRight, baseBottom + bottom)
-            insets
-        }
-        // 原版 detail/h.java:87：u2.b.b(0, layoutEdit.root)，批量条底部 padding = 导航栏 inset。
-        com.oentap.ledger.core.util.InsetsUtils.setNavigationBarPadding(binding.layoutEdit.root)
         com.oentap.ledger.core.util.InsetsUtils.setNavigationBarMargin(
             binding.fab,
             resources.getDimensionPixelSize(R.dimen.fab_margin)
@@ -348,6 +334,7 @@ class DetailCalendarActivity : BaseActivity() {
         val title = DetailFormat.dayTitle(start)
         adapter.submit(title, DetailGrouping.sort(data?.items.orEmpty(), sortOrder), data?.income ?: 0.0,
             data?.expense ?: 0.0, getString(R.string.detail_calendar_empty, title))
+        batchBars.update()
         updateAccountHeader(monthData.due[start])
     }
 

@@ -11,7 +11,6 @@ import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.oentap.ledger.R
-import com.oentap.ledger.core.widget.WidgetUtils
 import com.oentap.ledger.data.AppDatabase
 import com.oentap.ledger.data.entity.ShopEntity
 import com.oentap.ledger.data.entity.ShopGroupEntity
@@ -60,10 +59,13 @@ class ShopManageActivity : ManageActivity() {
         setupLists()
         batchBar = ManageBatchBar(
             layout = binding.layoutEdit,
-            onSelectAll = { checked -> selectAll(checked) },
-            onCopy = { copySelectedToBook() },
-            onDelete = { confirmBatchDelete() },
-            onGroup = { showBatchGroupDialog() }
+            selection = selection,
+            visibleIds = { shops.map { it.id } },
+            onSelectionChanged = ::refreshSelection,
+            onCancel = ::exitBatch,
+            onCopy = ::copySelectedToBook,
+            onDelete = ::confirmBatchDelete,
+            onGroup = ::showBatchGroupDialog
         )
     }
 
@@ -118,6 +120,7 @@ class ShopManageActivity : ManageActivity() {
         }
         allShops.clear()
         allShops.addAll(db.shopDao().all().filter { it.bookId == bookId || it.bookId == 0L })
+        if (batchMode) selection.retainAll(allShops.mapTo(HashSet()) { it.id })
         applyFilter()
     }
 
@@ -131,9 +134,7 @@ class ShopManageActivity : ManageActivity() {
             shops.addAll(allShops.filter { it.name.contains(keyword, ignoreCase = true) })
         }
         binding.rvGroup.visibility = if (keyword.isBlank()) View.VISIBLE else View.GONE
-        groupAdapter.notifyDataSetChanged()
-        childAdapter.notifyDataSetChanged()
-        if (::batchBar.isInitialized) batchBar.update(selection.size)
+        refreshSelection()
     }
 
     private fun persistGroupOrder() {
@@ -164,22 +165,13 @@ class ShopManageActivity : ManageActivity() {
 
     private fun onGroupClick(position: Int) {
         val group = groups.getOrNull(position) ?: return
-        if (batchMode) {
-            // 原版 BaseManageActivity.isNotBatchClickGroup：批量模式下点其它分组并不拦截，
-            // 而是照常切组（已勾选条目跨组保留）；只有再次点当前分组才做整组勾选/取消。
-            if (position != selectedIndex) {
-                selectedIndex = position
-                groupAdapter.notifyDataSetChanged()
-                applyFilter()
-                return
-            }
-            toggleGroupSelection(group)
-            return
-        }
         if (position != selectedIndex) {
             selectedIndex = position
-            groupAdapter.notifyDataSetChanged()
             applyFilter()
+            return
+        }
+        if (batchMode) {
+            batchBar.toggleGroup()
             return
         }
         if (transferMode != ManageTransfer.MODE_NONE) {
@@ -349,38 +341,7 @@ class ShopManageActivity : ManageActivity() {
     private fun refreshSelection() {
         groupAdapter.notifyDataSetChanged()
         childAdapter.notifyDataSetChanged()
-        if (::batchBar.isInitialized) batchBar.update(selection.size)
-    }
-
-    private fun selectAll(checked: Boolean) {
-        selection.clear()
-        if (checked) selection.addAll(shops.map { it.id })
-        refreshSelection()
-    }
-
-    private fun toggleGroupSelection(group: ShopGroupEntity) {
-        val children = allShops.filter { it.groupId == group.id }.map { it.id }
-        if (children.isEmpty()) {
-            toast(this, getString(R.string.detail_type_manage_batch_group))
-            return
-        }
-        if (children.all { selection.contains(it) }) {
-            selection.removeAll(children)
-        } else {
-            selection.addAll(children)
-        }
-        refreshSelection()
-    }
-
-    private fun groupSelectState(group: ShopGroupEntity): Int {
-        val children = allShops.filter { it.groupId == group.id }.map { it.id }
-        if (children.isEmpty()) return GROUP_SELECT_NONE
-        val count = children.count { selection.contains(it) }
-        return when {
-            count == 0 -> GROUP_SELECT_NONE
-            count == children.size -> GROUP_SELECT_ALL
-            else -> GROUP_SELECT_PART
-        }
+        if (batchMode) batchBar.update()
     }
 
     private fun confirmBatchDelete() {
@@ -398,7 +359,6 @@ class ShopManageActivity : ManageActivity() {
                 toast(this@ShopManageActivity, getString(R.string.delete_success))
                 selection.clear()
                 reload()
-                batchBar.update(0)
             }
         }
     }
@@ -417,7 +377,6 @@ class ShopManageActivity : ManageActivity() {
                     toast(this@ShopManageActivity, getString(R.string.copy_success))
                     selection.clear()
                     reload()
-                    batchBar.update(0)
                 }
             }
         }
@@ -440,7 +399,6 @@ class ShopManageActivity : ManageActivity() {
                 toast(this@ShopManageActivity, getString(R.string.detail_tag_group_success))
                 selection.clear()
                 reload()
-                batchBar.update(0)
             }
         }
     }
@@ -477,24 +435,10 @@ class ShopManageActivity : ManageActivity() {
         override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
             if (holder is GroupHolder) {
                 val group = groups.getOrNull(position) ?: return
-                val context = holder.binding.root.context
-                val selected = position == selectedIndex
-                holder.binding.tvName.text = group.name
-                holder.binding.tvName.setTextColor(
-                    if (selected) WidgetUtils.colorPrimary(context)
-                    else WidgetUtils.colorOnSurfaceVariant(context)
-                )
-                if (batchMode) {
-                    val state = groupSelectState(group)
-                    holder.binding.ckb.visibility = View.VISIBLE
-                    holder.binding.ckb.isChecked = state != GROUP_SELECT_NONE
-                    holder.binding.ckb.alpha = if (state == GROUP_SELECT_PART) 0.5f else 1f
-                    holder.binding.imgIcon.visibility = View.INVISIBLE
-                } else {
-                    holder.binding.ckb.visibility = View.GONE
-                    holder.binding.imgIcon.visibility = if (selected) View.VISIBLE else View.INVISIBLE
-                }
-                holder.binding.root.isSelected = selected
+                val state = if (batchMode) {
+                    selection.groupState(allShops.filter { it.groupId == group.id }.map { it.id })
+                } else null
+                holder.binding.bindGroupSelection(group.name, position == selectedIndex, state)
                 holder.binding.root.setOnClickListener {
                     val index = holder.bindingAdapterPosition
                     if (index != RecyclerView.NO_POSITION) onGroupClick(index)
@@ -540,10 +484,6 @@ class ShopManageActivity : ManageActivity() {
     companion object {
         private const val TYPE_ITEM = 0
         private const val TYPE_ADD = 1
-
-        private const val GROUP_SELECT_NONE = 0
-        private const val GROUP_SELECT_ALL = 1
-        private const val GROUP_SELECT_PART = 2
 
         internal const val EXTRA_BOOK_ID = "book_id"
 

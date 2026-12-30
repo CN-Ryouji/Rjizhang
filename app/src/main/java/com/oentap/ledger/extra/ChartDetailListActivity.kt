@@ -72,7 +72,7 @@ class ChartDetailListActivity : BaseActivity() {
         bookId = params.bookId.takeIf { it > 0L } ?: extraBookId(this)
 
         setupToolbar(binding.toolbar)
-        binding.toolbar.setNavigationOnClickListener { finish() }
+        binding.toolbar.setNavigationOnClickListener { performBackPressed() }
         binding.toolbar.inflateMenu(R.menu.activity_menu_chart_detail)
         binding.toolbar.setOnMenuItemClickListener { item ->
             if (item.itemId == R.id.action_line_chart) {
@@ -107,13 +107,7 @@ class ChartDetailListActivity : BaseActivity() {
         binding.customBottomLayout.visibility = View.GONE
 
         adapter = DetailListAdapter(
-            onItemClick = { detail ->
-                if (::batchBars.isInitialized && batchBars.selectionMode) {
-                    adapter.toggleSelect(detail)
-                } else {
-                    openDetail(detail)
-                }
-            },
+            onItemClick = ::openDetail,
             // 原版 ChartDetailListActivity extends DetailListActivity：长按弹完整动态菜单
             onItemLongClick = { detail ->
                 DetailActions.show(
@@ -159,6 +153,7 @@ class ChartDetailListActivity : BaseActivity() {
             this,
             binding.layoutEdit,
             adapter,
+            binding.rvList,
             { loadedDetails },
             { bookId },
             { load() },
@@ -169,6 +164,11 @@ class ChartDetailListActivity : BaseActivity() {
             batchBars = it
             it.setup()
         }
+    }
+
+    override fun onRestart() {
+        super.onRestart()
+        if (batchBars.selectionMode) load()
     }
 
     override fun onBackPressedCompat(): Boolean {

@@ -587,7 +587,7 @@ Documents/一点记/数据备份
     <string name="batch_account2">转入账户</string>
     <string name="batch_amount">合计 %s</string>
     <string name="batch_change">修改</string>
-    <string name="batch_count">已选%d笔</string>
+    <string name="batch_count">已选 %d 笔</string>
     <string name="batch_delete">确定删除选中的%d笔明细吗？</string>
     <string name="batch_delete_success">已成功删除%d笔明细</string>
     <string name="batch_edit">批量编辑</string>

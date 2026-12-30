@@ -7,16 +7,16 @@
     android:gravity="center_vertical"
     android:paddingHorizontal="16dp"
     android:paddingVertical="8dp"
-    android:background="?selectableItemBackground">
+    android:background="@drawable/ot_manage_group"
+    android:foreground="?selectableItemBackground">
 
-    <com.google.android.material.checkbox.MaterialCheckBox
+    <androidx.compose.ui.platform.ComposeView
         android:id="@id/ckb"
-        style="@style/CheckBoxOnlyShow"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
+        android:layout_width="26dp"
+        android:layout_height="32dp"
         android:layout_marginEnd="8dp"
-        android:visibility="gone"
-        app:centerIfNoTextEnabled="false" />
+        android:importantForAccessibility="noHideDescendants"
+        android:visibility="gone" />
 
     <ImageView
         android:id="@id/img"

@@ -47,6 +47,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.oentap.ledger.core.Settings
 import com.oentap.ledger.account.AccountFragment
 import com.oentap.ledger.auto.AutoConfirmHost
+import com.oentap.ledger.auto.AutoStarter
 import com.oentap.ledger.chart.ChartFragment
 import com.oentap.ledger.core.base.XxFragment
 import com.oentap.ledger.core.util.applyRecentsSetting
@@ -73,6 +74,7 @@ class MainActivity : AppCompatActivity() {
     private var currentPage by mutableIntStateOf(0)
     private var showNavigation by mutableStateOf(true)
     private var addPosition by mutableIntStateOf(0)
+    private var checkAutoOnLaunch = false
 
     /** 数据恢复后重建页面，让首页/账户/报表立刻读到新数据（原版 g4/c.java:22-25 的全局刷新）。 */
     private val restoredReceiver = object : BroadcastReceiver() {
@@ -88,6 +90,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        checkAutoOnLaunch = savedInstanceState == null && !intent.getBooleanExtra(EXTRA_IMPORTED_BOOK, false)
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S &&
             com.oentap.ledger.core.Settings.get(this).dynamicTheme
         ) {
@@ -309,7 +312,11 @@ class MainActivity : AppCompatActivity() {
         applyBottomBarSettings()
         runCatching { com.oentap.ledger.appwidget.AppWidget.refresh(this) }
         // 自动记账识别结果在后台没能弹面板（无悬浮窗权限 + 后台启动限制）时，回到前台补弹确认
-        runCatching { AutoConfirmHost.showPending(this) }
+        val showedBill = runCatching { AutoConfirmHost.showPending(this) }.getOrDefault(false)
+        if (checkAutoOnLaunch) {
+            checkAutoOnLaunch = false
+            if (!showedBill && !AutoConfirmHost.isShowing) AutoStarter.checkOnLaunch(this)
+        }
     }
 
     fun openDrawer() {

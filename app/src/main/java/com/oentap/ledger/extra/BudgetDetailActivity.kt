@@ -75,7 +75,7 @@ class BudgetDetailActivity : BaseActivity() {
         com.oentap.ledger.core.util.InsetsUtils.setNavigationBarMargin(
             binding.fab, resources.getDimensionPixelSize(R.dimen.fab_margin)
         )
-        binding.toolbar.setNavigationOnClickListener { finish() }
+        binding.toolbar.setNavigationOnClickListener { performBackPressed() }
 
         // 预算详情不需要底部日期条与批量操作栏
         binding.layoutTime.visibility = View.GONE
@@ -218,6 +218,7 @@ class BudgetDetailActivity : BaseActivity() {
             this,
             binding.layoutEdit,
             adapter,
+            binding.rvList,
             { adapter.details() },
             { bookId },
             { lifecycleScope.launch { load() } },

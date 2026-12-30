@@ -11,8 +11,7 @@ import com.oentap.ledger.data.entity.DetailEntity
 import com.oentap.ledger.databinding.DetailListGroupBinding
 import com.oentap.ledger.databinding.DetailListItemBinding
 import com.oentap.ledger.detail.DetailFormat
-import com.oentap.ledger.detail.DetailRowRenderer
-import com.oentap.ledger.detail.styleDetailRow
+import com.oentap.ledger.detail.BatchSelectAdapter
 
 /**
  * 日历页下方的「选中日明细」列表（复用 detail_list_item.xml / detail_list_group.xml）。
@@ -23,13 +22,10 @@ import com.oentap.ledger.detail.styleDetailRow
  * - 之后是当日明细行。
  */
 class CalendarDayAdapter(
-    private val onItemClick: (DetailEntity) -> Unit,
-    private val onItemLongClick: (DetailEntity) -> Unit,
+    onItemClick: (DetailEntity) -> Unit,
+    onItemLongClick: (DetailEntity) -> Unit,
     private val onSort: () -> Unit
-) : RecyclerView.Adapter<RecyclerView.ViewHolder>(), com.oentap.ledger.detail.BatchSelectAdapter {
-
-    /** 明细行渲染（账户名 / 分类图标由页面注入）。 */
-    val renderer = DetailRowRenderer(showDate = false)
+) : BatchSelectAdapter(onItemClick, onItemLongClick) {
 
     private var title = ""
     private var items: List<DetailEntity> = emptyList()
@@ -39,41 +35,6 @@ class CalendarDayAdapter(
 
     /** 当前页的明细（批量条取全选/合计用）。 */
     val currentItems: List<DetailEntity> get() = items
-
-    /** 批量选择模式（原版日历页同样用 mBatchUiHelper）。 */
-    override var selectionMode: Boolean = false
-        set(value) {
-            field = value
-            if (!value) selected.clear()
-            notifyDataSetChanged()
-        }
-
-    override val selected = LinkedHashSet<Long>()
-
-    override var onSelectionChanged: (() -> Unit)? = null
-
-    override val accountNames: Map<Long, String> get() = renderer.accountNames
-
-    override fun toggleSelect(detail: DetailEntity) {
-        if (!selected.remove(detail.id)) selected.add(detail.id)
-        notifyDataSetChanged()
-        onSelectionChanged?.invoke()
-    }
-
-    override fun selectAll(details: List<DetailEntity>) {
-        selected.clear()
-        details.forEach { selected.add(it.id) }
-        notifyDataSetChanged()
-        onSelectionChanged?.invoke()
-    }
-
-    override fun clearSelection() {
-        selected.clear()
-        notifyDataSetChanged()
-        onSelectionChanged?.invoke()
-    }
-
-    override fun notifySelectionChanged() = notifyDataSetChanged()
 
     fun submit(
         title: String,
@@ -116,21 +77,7 @@ class CalendarDayAdapter(
             is GroupHolder -> bindGroup(holder.binding)
             is ItemHolder -> {
                 val detail = items.getOrNull(position - 1) ?: return
-                styleDetailRow(holder.binding, position)
-                renderer.bind(holder.binding, detail, selectable = selectionMode, checked = detail.id in selected)
-                holder.binding.ckb.setOnClickListener { toggleSelect(detail) }
-                holder.binding.root.setOnClickListener {
-                    if (selectionMode) toggleSelect(detail) else onItemClick(detail)
-                }
-                holder.binding.root.setOnLongClickListener {
-                    // 原版 detail/j.java（日历适配器）：批量模式下长按等同点击（切换选中）。
-                    if (selectionMode) {
-                        holder.binding.root.performClick()
-                    } else {
-                        onItemLongClick(detail)
-                    }
-                    true
-                }
+                bindDetail(holder.binding, detail, position)
             }
         }
     }

@@ -105,6 +105,7 @@ class AccountDetailActivity : GlassViewActivity() {
             this,
             binding.layoutEdit,
             adapter,
+            binding.rvList,
             { groups.flatMap { it.items } },
             { Settings.get(this).currentBookId },
             { lifecycleScope.launch { load() } }
@@ -200,6 +201,7 @@ class AccountDetailActivity : GlassViewActivity() {
         adapter.renderer.subCategoryTints = subs.associate { it.id to it.tint }
         adapter.renderer.accountNames = repository.accounts().associate { it.id to it.name }
         adapter.submit(groups, settings.amountCompact, settings.hideAmount)
+        batchBars?.update()
     }
 
     // ---------------- 头部 ----------------

@@ -1,7 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout android:gravity="center_vertical" android:background="?selectableItemBackground" android:paddingLeft="16.0dip" android:layout_width="fill_parent" android:layout_height="56.0dip"
-  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
-    <com.google.android.material.checkbox.MaterialCheckBox android:id="@id/ckb" android:visibility="gone" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginRight="8.0dip" android:minWidth="0.0dip" android:minHeight="0.0dip" app:centerIfNoTextEnabled="false" style="@style/CheckBoxOnlyShow" />
+<LinearLayout android:gravity="center_vertical" android:background="@drawable/ot_manage_group" android:foreground="?selectableItemBackground" android:paddingLeft="16.0dip" android:layout_width="fill_parent" android:layout_height="56.0dip"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <androidx.compose.ui.platform.ComposeView
+        android:id="@id/ckb"
+        android:layout_width="26dp"
+        android:layout_height="32dp"
+        android:layout_marginEnd="8dp"
+        android:importantForAccessibility="noHideDescendants"
+        android:visibility="gone" />
     <ImageView android:id="@id/img_move" android:visibility="gone" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginRight="8.0dip" android:src="@drawable/ic_arrow_right" />
     <ImageView android:id="@id/img" android:layout_width="@dimen/icon_bg_size" android:layout_height="@dimen/icon_bg_size" />
     <TextView android:id="@id/tv_name" android:layout_width="fill_parent" android:layout_height="wrap_content" style="@style/DetailSelectItem" />

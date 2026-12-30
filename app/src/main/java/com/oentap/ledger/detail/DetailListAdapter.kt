@@ -23,17 +23,14 @@ import com.oentap.ledger.ui.chooseOne
  * 本工程的 EmptySwipeRecyclerView 没有 header 能力，这里统一用多种 itemViewType 表达。
  */
 class DetailListAdapter(
-    private val onItemClick: (DetailEntity) -> Unit,
-    private val onItemLongClick: (DetailEntity) -> Unit,
+    onItemClick: (DetailEntity) -> Unit,
+    onItemLongClick: (DetailEntity) -> Unit,
     private val onStatsClick: (Int) -> Unit = {},
     private val currentSort: () -> Int = { DetailGrouping.SORT_DATE_DESC },
     private val onSortPicked: (Int) -> Unit = {},
     /** 点日分组标题：原版按该日新建一笔（金额排序 / 批量模式不响应）。 */
     private val onGroupClick: (DetailGroup) -> Unit = {}
-) : RecyclerView.Adapter<RecyclerView.ViewHolder>(), BatchSelectAdapter {
-
-    /** 行渲染（账户名、分类图标由页面注入）。 */
-    val renderer = DetailRowRenderer(showDate = false)
+) : BatchSelectAdapter(onItemClick, onItemLongClick) {
 
     /** 是否显示顶部统计卡。 */
     var showStats: Boolean = true
@@ -60,43 +57,6 @@ class DetailListAdapter(
 
     /** 统计卡左侧列表标题，null 表示保持布局默认文案。 */
     var listTitle: CharSequence? = null
-
-    /** 批量选择模式（原版长按明细进入）。 */
-    override var selectionMode: Boolean = false
-        set(value) {
-            field = value
-            if (!value) selected.clear()
-            notifyDataSetChanged()
-        }
-
-    /** 已选明细 id。 */
-    override val selected = LinkedHashSet<Long>()
-
-    /** 选择变化回调。 */
-    override var onSelectionChanged: (() -> Unit)? = null
-
-    override fun toggleSelect(detail: DetailEntity) {
-        if (!selected.remove(detail.id)) selected.add(detail.id)
-        notifyDataSetChanged()
-        onSelectionChanged?.invoke()
-    }
-
-    override fun selectAll(details: List<DetailEntity>) {
-        selected.clear()
-        details.forEach { selected.add(it.id) }
-        notifyDataSetChanged()
-        onSelectionChanged?.invoke()
-    }
-
-    override fun clearSelection() {
-        selected.clear()
-        notifyDataSetChanged()
-        onSelectionChanged?.invoke()
-    }
-
-    override fun notifySelectionChanged() = notifyDataSetChanged()
-
-    override val accountNames: Map<Long, String> get() = renderer.accountNames
 
     private val rows = mutableListOf<Row>()
     private var stats = DetailStats()
@@ -175,8 +135,7 @@ class DetailListAdapter(
             is Row.YearGroup -> bindYearGroup(holder as YearGroupHolder, row.group)
             is Row.Item -> {
                 holder as ItemHolder
-                styleDetailRow(holder.binding, position)
-                bindItem(holder, row.detail)
+                bindDetail(holder.binding, row.detail, position)
             }
         }
     }
@@ -369,26 +328,6 @@ class DetailListAdapter(
         // 模式下长按同样是点击（展开 / 收起）。
         binding.root.setOnLongClickListener {
             binding.root.performClick()
-            true
-        }
-    }
-
-    // ---------------- 明细行 ----------------
-
-    private fun bindItem(holder: ItemHolder, detail: DetailEntity) {
-        renderer.bind(holder.binding, detail, selectable = selectionMode, checked = detail.id in selected)
-        holder.binding.ckb.setOnClickListener { toggleSelect(detail) }
-        holder.binding.root.setOnClickListener {
-            if (selectionMode) toggleSelect(detail) else onItemClick(detail)
-        }
-        holder.binding.root.setOnLongClickListener {
-            // 原版 detail/i0.java:24-26：批量模式下长按等同点击（切换选中），
-            // 否则才弹明细操作菜单。
-            if (selectionMode) {
-                holder.binding.root.performClick()
-            } else {
-                onItemLongClick(detail)
-            }
             true
         }
     }

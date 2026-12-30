@@ -12,7 +12,6 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.oentap.ledger.R
 import com.oentap.ledger.core.Settings
-import com.oentap.ledger.core.widget.WidgetUtils
 import com.oentap.ledger.data.AppDatabase
 import com.oentap.ledger.data.entity.CategoryEntity
 import com.oentap.ledger.data.entity.SubCategoryEntity
@@ -82,9 +81,12 @@ class CategoryManageActivity : ManageActivity() {
         setupLists()
         batchBar = ManageBatchBar(
             layout = binding.layoutEdit,
-            onSelectAll = { checked -> selectAll(checked) },
-            onCopy = { copySelectedToBook() },
-            onDelete = { confirmBatchDelete() }
+            selection = selection,
+            visibleIds = { subs.map { it.id } },
+            onSelectionChanged = ::refreshSelection,
+            onCancel = ::exitBatch,
+            onCopy = ::copySelectedToBook,
+            onDelete = ::confirmBatchDelete
         )
     }
 
@@ -236,6 +238,7 @@ class CategoryManageActivity : ManageActivity() {
                 .filter { it.categoryId in categoryIds }
                 .forBook(bookId) { it.bookId }
         )
+        if (batchMode) selection.retainAll(allSubs.mapTo(HashSet()) { it.id })
         applyFilter()
         updateCommonlyCount()
     }
@@ -250,9 +253,7 @@ class CategoryManageActivity : ManageActivity() {
             subs.addAll(allSubs.filter { it.name.contains(keyword, ignoreCase = true) })
         }
         binding.rvGroup.visibility = if (hasGroup && keyword.isBlank()) View.VISIBLE else View.GONE
-        groupAdapter.notifyDataSetChanged()
-        childAdapter.notifyDataSetChanged()
-        if (::batchBar.isInitialized) batchBar.update(selection.size)
+        refreshSelection()
     }
 
     private fun persistCategoryOrder() {
@@ -283,22 +284,13 @@ class CategoryManageActivity : ManageActivity() {
 
     private fun onGroupClick(position: Int) {
         val category = categories.getOrNull(position) ?: return
-        if (batchMode) {
-            // 原版 BaseManageActivity.isNotBatchClickGroup：批量模式下点其它分组并不拦截，
-            // 而是照常切组（已勾选条目跨组保留）；只有再次点当前分组才做整组勾选/取消。
-            if (position != selectedIndex) {
-                selectedIndex = position
-                groupAdapter.notifyDataSetChanged()
-                applyFilter()
-                return
-            }
-            toggleGroupSelection(category)
-            return
-        }
         if (position != selectedIndex) {
             selectedIndex = position
-            groupAdapter.notifyDataSetChanged()
             applyFilter()
+            return
+        }
+        if (batchMode) {
+            batchBar.toggleGroup()
             return
         }
         if (onlyEditIcon) return
@@ -481,38 +473,7 @@ class CategoryManageActivity : ManageActivity() {
     private fun refreshSelection() {
         groupAdapter.notifyDataSetChanged()
         childAdapter.notifyDataSetChanged()
-        if (::batchBar.isInitialized) batchBar.update(selection.size)
-    }
-
-    private fun selectAll(checked: Boolean) {
-        selection.clear()
-        if (checked) selection.addAll(subs.map { it.id })
-        refreshSelection()
-    }
-
-    private fun toggleGroupSelection(category: CategoryEntity) {
-        val children = allSubs.filter { it.categoryId == category.id }.map { it.id }
-        if (children.isEmpty()) {
-            toast(this, getString(R.string.detail_type_manage_batch_group))
-            return
-        }
-        if (children.all { selection.contains(it) }) {
-            selection.removeAll(children)
-        } else {
-            selection.addAll(children)
-        }
-        refreshSelection()
-    }
-
-    private fun groupSelectState(category: CategoryEntity): Int {
-        val children = allSubs.filter { it.categoryId == category.id }.map { it.id }
-        if (children.isEmpty()) return GROUP_SELECT_NONE
-        val count = children.count { selection.contains(it) }
-        return when {
-            count == 0 -> GROUP_SELECT_NONE
-            count == children.size -> GROUP_SELECT_ALL
-            else -> GROUP_SELECT_PART
-        }
+        if (batchMode) batchBar.update()
     }
 
     private fun confirmBatchDelete() {
@@ -543,7 +504,6 @@ class CategoryManageActivity : ManageActivity() {
                 )
                 selection.clear()
                 reload()
-                batchBar.update(0)
             }
         }
     }
@@ -562,7 +522,6 @@ class CategoryManageActivity : ManageActivity() {
                     toast(this@CategoryManageActivity, getString(R.string.copy_success))
                     selection.clear()
                     reload()
-                    batchBar.update(0)
                 }
             }
         }
@@ -600,25 +559,10 @@ class CategoryManageActivity : ManageActivity() {
         override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
             if (holder is GroupHolder) {
                 val category = categories.getOrNull(position) ?: return
-                val context = holder.binding.root.context
-                val selected = position == selectedIndex
-                holder.binding.tvName.text = category.name
-                holder.binding.tvName.setTextColor(
-                    if (selected) WidgetUtils.colorPrimary(context)
-                    else WidgetUtils.colorOnSurfaceVariant(context)
-                )
-                if (batchMode) {
-                    // 原版 BaseManageGroupAdapter.updateGroupCheckBox：整组全选/半选
-                    val state = groupSelectState(category)
-                    holder.binding.ckb.visibility = View.VISIBLE
-                    holder.binding.ckb.isChecked = state != GROUP_SELECT_NONE
-                    holder.binding.ckb.alpha = if (state == GROUP_SELECT_PART) 0.5f else 1f
-                    holder.binding.imgIcon.visibility = View.INVISIBLE
-                } else {
-                    holder.binding.ckb.visibility = View.GONE
-                    holder.binding.imgIcon.visibility = if (selected) View.VISIBLE else View.INVISIBLE
-                }
-                holder.binding.root.isSelected = selected
+                val state = if (batchMode) {
+                    selection.groupState(allSubs.filter { it.categoryId == category.id }.map { it.id })
+                } else null
+                holder.binding.bindGroupSelection(category.name, position == selectedIndex, state)
                 holder.binding.root.setOnClickListener {
                     val index = holder.bindingAdapterPosition
                     if (index != RecyclerView.NO_POSITION) onGroupClick(index)
@@ -681,10 +625,6 @@ class CategoryManageActivity : ManageActivity() {
     companion object {
         private const val TYPE_ITEM = 0
         private const val TYPE_ADD = 1
-
-        private const val GROUP_SELECT_NONE = 0
-        private const val GROUP_SELECT_ALL = 1
-        private const val GROUP_SELECT_PART = 2
 
         /** 转账维度里只允许改图标的两个内置二级分类（原版硬编码名称判断）。 */
         private const val ACCOUNT_TRANSFER = "账户互转"

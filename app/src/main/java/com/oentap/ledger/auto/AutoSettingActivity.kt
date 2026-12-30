@@ -1,22 +1,24 @@
 package com.oentap.ledger.auto
 
-import com.oentap.ledger.ui.showLedgerMessage
-import com.oentap.ledger.ui.chooseOne
+import android.Manifest
+import android.os.Bundle
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.unit.dp
-import kotlin.reflect.KMutableProperty0
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
-import com.oentap.ledger.auto.AutoAccessibilityService
 import com.oentap.ledger.R
+import com.oentap.ledger.auto.AutoPermissionState.Step
 import com.oentap.ledger.auto.data.AutoSettings
 import com.oentap.ledger.core.Settings
 import com.oentap.ledger.core.util.applyRecentsSetting
-import com.oentap.ledger.ui.GlassPage
 import com.oentap.ledger.data.AppDatabase
 import com.oentap.ledger.data.entity.DetailEntity
 import com.oentap.ledger.detail.DetailListActivity
@@ -24,26 +26,48 @@ import com.oentap.ledger.extra.HelpActivity
 import com.oentap.ledger.sms.SmsActivity
 import com.oentap.ledger.sms.SmsFilterActivity
 import com.oentap.ledger.sms.SmsPermission
+import com.oentap.ledger.ui.GlassPage
+import com.oentap.ledger.ui.PickerConfirm
+import com.oentap.ledger.ui.PickerPanel
+import com.oentap.ledger.ui.chooseOne
+import com.oentap.ledger.ui.showLedgerMessage
+import com.oentap.ledger.ui.showLedgerPicker
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.preference.WindowDropdownPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import kotlin.reflect.KMutableProperty0
 
 class AutoSettingActivity : GlassPage() {
     private val settings by lazy { AutoSettings.get(this) }
     private var autoEnabled by mutableStateOf(false)
-    private var overlayGranted by mutableStateOf(false)
-    private var notificationAccess by mutableStateOf(false)
-    private var enablingAfterPermission = false
+    private var permissions by mutableStateOf(AutoPermissionState())
+    private var checkingPermissions = false
     private var smsEnabled by mutableStateOf(false)
     private var bookName by mutableStateOf("")
     private var drafts by mutableIntStateOf(0)
+    private val requestNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        refreshPermissions()
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (savedInstanceState?.getBoolean(STATE_CHECKING) == true && !settings.enabled) {
+            showPermissionCheck()
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean(STATE_CHECKING, checkingPermissions)
+        super.onSaveInstanceState(outState)
+    }
 
     @Composable
     override fun Content() {
@@ -56,7 +80,13 @@ class AutoSettingActivity : GlassPage() {
             item {
                 Card(group.padding(top = 10.dp)) {
                     SwitchPreference(title = getString(R.string.notify_channel_auto_create2),
-                        summary = if (autoEnabled) "无障碍服务已开启" else "识别所选应用中的收支账单",
+                        summary = when {
+                            !autoEnabled -> "识别所选应用中的收支账单"
+                            !permissions.hasSources -> "请先选择要识别的应用"
+                            !permissions.accessibility -> "无障碍服务已关闭，无法识别账单页面"
+                            permissions.needsOverlay -> "悬浮窗未开启，将使用应用内确认页"
+                            else -> "无障碍服务已开启"
+                        },
                         startAction = { Image(painterResource(R.drawable.oentap_logo), null,
                             Modifier.padding(end = 6.dp).size(42.dp)) },
                         checked = autoEnabled, onCheckedChange = { onAutoRowClick() })
@@ -64,7 +94,7 @@ class AutoSettingActivity : GlassPage() {
                         summary = "选择需要识别的支付和购物应用",
                         onClick = { AutoConfigActivity.start(this@AutoSettingActivity) })
                     Toggle(getString(R.string.auto_confirm_switch_title), settings::confirmPanel,
-                        getString(R.string.auto_confirm_switch_sub_title))
+                        getString(R.string.auto_confirm_switch_sub_title), ::onConfirmPanelChanged)
                 }
                 if (!isSimplifiedChinese()) SmallTitle(getString(R.string.auto_no_simple_chinese))
             }
@@ -80,13 +110,8 @@ class AutoSettingActivity : GlassPage() {
             }
             item {
                 SmallTitle("权限与通知")
+                PermissionCards(group)
                 Card(group) {
-                    ArrowPreference(title = "悬浮窗权限",
-                        summary = if (overlayGranted) "已允许在付款后显示确认面板" else "允许在微信等应用上方显示确认面板",
-                        onClick = { AutoStarter.openOverlaySettings(this@AutoSettingActivity) })
-                    ArrowPreference(title = "通知使用权",
-                        summary = if (notificationAccess) "已允许识别微信支付、收款和银行通知" else "识别微信支付、收款和银行通知",
-                        onClick = ::openNotificationAccess)
                     ArrowPreference(title = getString(R.string.auto_wiki2), onClick = { openHelp("16") })
                     ArrowPreference(title = getString(R.string.auto_wiki), onClick = { openHelp("index") })
                 }
@@ -151,6 +176,38 @@ class AutoSettingActivity : GlassPage() {
     }
 
     @Composable
+    private fun PermissionCards(modifier: Modifier, setup: Boolean = false) {
+        Card(modifier) {
+            if (setup && !permissions.hasSources) {
+                ArrowPreference(title = getString(R.string.auto_config_label), summary = "至少选择一个要识别的应用",
+                    onClick = { AutoConfigActivity.start(this@AutoSettingActivity) })
+            }
+            PermissionRow("无障碍服务", "开启「一点记-自动记账」以识别账单页面", permissions.accessibility,
+                ::openAccessibility)
+        }
+        if (setup) SmallTitle("可选权限")
+        Card(modifier) {
+            if (permissions.confirmPanel) {
+                PermissionRow("悬浮窗权限", "在其他应用上方确认账单，未开启时使用应用内确认页", permissions.overlay) {
+                    AutoStarter.openOverlaySettings(this@AutoSettingActivity)
+                }
+            }
+            PermissionRow("通知使用权", "识别所选应用的支付、收款和银行通知", permissions.notificationAccess,
+                ::openNotificationAccess)
+            PermissionRow("发送通知", "显示常驻通知和待确认提醒", permissions.notifications, ::openNotifications)
+        }
+    }
+
+    @Composable
+    private fun PermissionRow(title: String, summary: String, granted: Boolean, onClick: () -> Unit) {
+        ArrowPreference(title = title, summary = summary, endActions = {
+            val colors = MiuixTheme.colorScheme
+            Text(if (granted) "已开启" else "未开启", Modifier.padding(end = 5.dp), fontSize = 14.sp,
+                color = if (granted) colors.onSurfaceVariantSummary else colors.primary)
+        }, onClick = onClick)
+    }
+
+    @Composable
     private fun Toggle(
         title: String,
         property: KMutableProperty0<Boolean>,
@@ -182,22 +239,44 @@ class AutoSettingActivity : GlassPage() {
         )
     }
 
+    private fun openAccessibility() {
+        settings.prepareServiceAuthorization()
+        AutoStarter.openAccessibilitySettings(this)
+    }
+
     private fun openNotificationAccess() {
-        if (!notificationAccess) AutoStarter.toast(this, "请开启「一点记」的通知使用权")
+        if (!permissions.notificationAccess) AutoStarter.toast(this, "请开启「一点记」的通知使用权")
         AutoStarter.openNotificationListenerSettings(this)
+    }
+
+    private fun openNotifications() {
+        val permission = Manifest.permission.POST_NOTIFICATIONS
+        if (AutoStarter.needsNotificationPermission(this) &&
+            (!settings.requestedNotifications || shouldShowRequestPermissionRationale(permission))
+        ) {
+            settings.requestedNotifications = true
+            requestNotifications.launch(permission)
+        } else {
+            AutoStarter.openAppNotificationSettings(this)
+        }
+    }
+
+    private fun onConfirmPanelChanged() {
+        refreshPermissions()
+        if (!permissions.needsOverlay) return
+        showLedgerMessage("尚未开启悬浮窗权限", "开启后可在付款页面直接确认账单。暂不授权时，将使用应用内确认页。",
+            getString(R.string.auto_permission_overlay_go)) { AutoStarter.openOverlaySettings(this) }
+    }
+
+    private fun refreshPermissions() {
+        permissions = AutoStarter.permissions(this)
+        autoEnabled = settings.enabled
+        smsEnabled = settings.smsEnabled && SmsPermission.granted(this)
     }
 
     override fun onResume() {
         super.onResume()
-        val serviceOn = AutoStarter.isAccessibilityServiceOn(this)
-        notificationAccess = packageName in androidx.core.app.NotificationManagerCompat.getEnabledListenerPackages(this)
-        overlayGranted = AutoStarter.hasOverlayPermission(this)
-        autoEnabled = settings.enabled && serviceOn
-        if (enablingAfterPermission) {
-            enablingAfterPermission = false
-            if (serviceOn && settings.sourceConfig().packages().isNotEmpty()) enableAutoService()
-        }
-        smsEnabled = settings.smsEnabled && SmsPermission.granted(this)
+        refreshPermissions()
         refreshBookName()
         lifecycleScope.launch { drafts = AppDatabase.get(this@AutoSettingActivity).autoDao().unreadCount() }
     }
@@ -226,15 +305,36 @@ class AutoSettingActivity : GlassPage() {
             autoEnabled = false
             return
         }
-        if (!AutoStarter.isAccessibilityServiceOn(this)) {
-            showLedgerMessage(getText(R.string.permission_tip_title), getText(R.string.auto_permission_auto),
-                getText(R.string.auto_permission_auto_go), cancelable = false, onCancel = ::revertAutoSwitch) {
-                enablingAfterPermission = true
-                AutoStarter.openAccessibilitySettings(this)
+        refreshPermissions()
+        if (permissions.nextStep == Step.ENABLE) enableAutoService() else showPermissionCheck()
+    }
+
+    private fun showPermissionCheck() {
+        checkingPermissions = true
+        showLedgerPicker(onCancel = { checkingPermissions = false }) { close ->
+            val dismiss = {
+                checkingPermissions = false
+                close()
             }
-            return
+            PickerPanel("自动记账权限检查", dismiss) {
+                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                    PermissionCards(Modifier, setup = true)
+                }
+                val step = permissions.nextStep
+                PickerConfirm(step.label) {
+                    refreshPermissions()
+                    if (permissions.nextStep != step) return@PickerConfirm
+                    when (step) {
+                        Step.SOURCES -> AutoConfigActivity.start(this@AutoSettingActivity)
+                        Step.ACCESSIBILITY -> openAccessibility()
+                        Step.SKIP_OPTIONAL, Step.ENABLE -> {
+                            dismiss()
+                            enableAutoService()
+                        }
+                    }
+                }
+            }
         }
-        enableAutoService()
     }
 
     /** 原版 o.java case 4 + openSms：已开 → 关闭；未开 → 申请短信权限后开启。 */
@@ -256,25 +356,11 @@ class AutoSettingActivity : GlassPage() {
     }
 
     private fun enableAutoService() {
-        if (settings.sourceConfig().packages().isEmpty()) {
-            settings.enabled = false
-            autoEnabled = false
-            AutoStarter.toast(this, getString(R.string.auto_no_app))
-            enablingAfterPermission = true
-            AutoConfigActivity.start(this)
-            return
-        }
         AutoAccessibilityService.paused = false
         settings.enabled = true
         autoEnabled = true
         AutoAccessibilityService.refreshForegroundState()
         AutoStarter.toast(this, "已开启自动记账")
-    }
-
-    private fun revertAutoSwitch() {
-        settings.enabled = false
-        AutoAccessibilityService.refreshForegroundState()
-        autoEnabled = false
     }
 
     private fun pickBook() {
@@ -324,6 +410,8 @@ class AutoSettingActivity : GlassPage() {
         java.util.Locale.getDefault().language.equals("zh", true)
 
     companion object {
+        private const val STATE_CHECKING = "checking_auto_permissions"
+
         fun start(context: android.content.Context) = AutoStarter.start(context)
 
         /** 原版 AutoSettingActivity.canUse()。 */

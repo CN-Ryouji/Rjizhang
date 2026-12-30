@@ -77,10 +77,6 @@ open class SearchActivity : BaseActivity() {
     override fun initContentView() {
         binding = MainSearchActivityBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        // 原版 detail/search/SearchActivity.java:110-111：
-        // u2.b.b(0, layoutEdit.getRoot()) / u2.b.b(has_batch_list_bottom_margin, mainList)
-        // → 列表底部 = XML 里的批量条高度 + 导航栏 inset（layoutEdit 由 DetailBatchBars.setup 处理）。
-        com.oentap.ledger.core.util.InsetsUtils.setNavigationBarPadding(binding.mainList)
     }
 
     override fun initView(savedInstanceState: Bundle?) {
@@ -129,7 +125,7 @@ open class SearchActivity : BaseActivity() {
 
     private fun setupActionBar() {
         setupToolbar(binding.toolbar)
-        binding.toolbar.setNavigationOnClickListener { finish() }
+        binding.toolbar.setNavigationOnClickListener { performBackPressed() }
         // 菜单必须在 onCreateOptionsMenu 里声明：setupToolbar() 后直接 inflateMenu 会被 ActionBar 覆盖。
         binding.toolbar.setOnMenuItemClickListener { item: MenuItem ->
             when (item.itemId) {
@@ -201,9 +197,7 @@ open class SearchActivity : BaseActivity() {
 
     private fun setupList() {
         adapter = DetailListAdapter(
-            onItemClick = { detail ->
-                if (::batchBars.isInitialized && batchBars.selectionMode) adapter.toggleSelect(detail) else openDetail(detail)
-            },
+            onItemClick = ::openDetail,
             onItemLongClick = { detail ->
                 DetailActions.show(this, detail, onBatch = {
                     if (::batchBars.isInitialized) batchBars.enter(detail)
@@ -238,9 +232,11 @@ open class SearchActivity : BaseActivity() {
             this,
             binding.layoutEdit,
             adapter,
+            binding.mainList,
             { loadedDetails },
             { bookId },
-            { searchNow(lastKeyword) }
+            { searchNow(lastKeyword) },
+            onChrome = { if (it) hideInput() }
         )
         batchBars.setup()
     }
@@ -252,7 +248,7 @@ open class SearchActivity : BaseActivity() {
 
     /** 原版 j0.java:80-94：点日分组标题按该日新建一笔。 */
     private fun createNewOnDay(group: DetailGroup) {
-        if (DetailGrouping.isSortByAmount(sortType)) return
+        if (batchBars.selectionMode || DetailGrouping.isSortByAmount(sortType)) return
         val first = group.items.firstOrNull() ?: return
         val source = java.util.Calendar.getInstance().apply { timeInMillis = first.time }
         val target = java.util.Calendar.getInstance()
@@ -273,6 +269,8 @@ open class SearchActivity : BaseActivity() {
      * 界面行为一致，避免为搜索历史改动数据库版本。
      */
     private fun loadHistory() {
+        if (::batchBars.isInitialized) batchBars.exit()
+        loadedDetails = emptyList()
         binding.groupHistory.removeAllViews()
         if (historyList().isEmpty()) {
             showTip()
@@ -345,12 +343,11 @@ open class SearchActivity : BaseActivity() {
             return
         }
         // 原版 SearchActivity.java:234 的 TextWatcher 直接 setKeyWord()+loadData()，无防抖延时
-        searchJob = lifecycleScope.launch {
-            searchNow(kw)
-        }
+        searchNow(kw)
     }
 
     private fun searchNow(keyword: String, onDone: (() -> Unit)? = null) {
+        searchJob?.cancel()
         val kw = keyword.trim()
         lastKeyword = kw
         val filterModel = filter
@@ -360,7 +357,7 @@ open class SearchActivity : BaseActivity() {
             onDone?.invoke()
             return
         }
-        lifecycleScope.launch {
+        searchJob = lifecycleScope.launch {
             val db = AppDatabase.get(this@SearchActivity)
             val all = if (kw.isEmpty()) {
                 db.detailDao().listRange(bookId, 0L, Long.MAX_VALUE)
@@ -381,7 +378,6 @@ open class SearchActivity : BaseActivity() {
                 }
                 list = list.filter { filterModel.matches(it) }
             }
-            loadedDetails = list
             val groups = DetailGrouping.build(list, sortType)
             // 原版 SearchActivity.java:282-291：优惠模式下左卡显示「优惠」合计
             val stats = DetailGrouping.stats(
@@ -393,6 +389,7 @@ open class SearchActivity : BaseActivity() {
             )
             adapter.renderer.accountNames = db.accountDao().all().associate { it.id to it.name }
             adapter.renderer.subCategoryIcons = db.subCategoryDao().all().associate { it.id to it.icon }
+            loadedDetails = list
             adapter.submit(groups, stats)
 
             binding.layout.visibility = View.VISIBLE
@@ -401,9 +398,7 @@ open class SearchActivity : BaseActivity() {
             val empty = list.isEmpty()
             binding.mainList.visibility = if (empty) View.GONE else View.VISIBLE
             binding.emptyView.visibility = if (empty) View.VISIBLE else View.GONE
-            // 原版 SearchActivity.java:293-295：结果为空时退出批量模式
-            if (empty && batchBars.selectionMode) batchBars.exit()
-            if (batchBars.selectionMode) batchBars.update()
+            batchBars.update()
             onDone?.invoke()
         }
     }
@@ -428,6 +423,11 @@ open class SearchActivity : BaseActivity() {
     }
 
     // ---------------- 返回键 ----------------
+
+    override fun onRestart() {
+        super.onRestart()
+        if (batchBars.selectionMode) searchNow(lastKeyword)
+    }
 
     /** 原版 SearchActivity.java:128-137：返回时记录搜索词。 */
     override fun onBackPressedCompat(): Boolean {

@@ -7,7 +7,10 @@ import android.widget.EditText
 import android.widget.ImageView
 import android.widget.Toast
 import androidx.annotation.DrawableRes
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.state.ToggleableState
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
@@ -23,7 +26,9 @@ import com.oentap.ledger.data.entity.TagEntity
 import com.oentap.ledger.databinding.DetailShopListItemBinding
 import com.oentap.ledger.databinding.DetailTagListItemBinding
 import com.oentap.ledger.databinding.DetailTypeManageListItemBinding
+import com.oentap.ledger.databinding.DetailTypeManageTypeListItemBinding
 import com.oentap.ledger.extra.ExtraBookCover
+import com.oentap.ledger.ui.bindBatchCheck
 import com.oentap.ledger.ui.chooseOne
 import com.oentap.ledger.ui.showLedgerMessage
 import java.io.File
@@ -260,14 +265,32 @@ internal object ManageDrag {
 }
 
 
-/** 批量模式下显示勾选框并同步选中态（原版 BaseManageChildAdapter.updateCheckBox）。 */
-private fun bindSelectionCheck(checkBox: android.widget.CompoundButton, id: Long, selection: ManageSelection?) {
-    if (selection == null) {
-        checkBox.visibility = View.GONE
-        return
+internal fun bindSelectionCheck(root: View, checkBox: ComposeView, id: Long, selection: ManageSelection?) {
+    root.isSelected = selection?.contains(id) == true
+    checkBox.bindBatchCheck(if (selection != null) ToggleableState(root.isSelected) else null, root)
+}
+
+internal fun DetailTypeManageTypeListItemBinding.bindGroupSelection(
+    name: String,
+    current: Boolean,
+    state: ToggleableState?
+) {
+    val context = root.context
+    root.isSelected = current
+    tvName.text = name
+    tvName.setTextColor(if (current) WidgetUtils.colorPrimary(context) else WidgetUtils.colorOnSurfaceVariant(context))
+    imgIcon.visibility = when {
+        state != null -> View.GONE
+        current -> View.VISIBLE
+        else -> View.INVISIBLE
     }
-    checkBox.visibility = View.VISIBLE
-    checkBox.isChecked = selection.contains(id)
+    ckb.bindBatchCheck(state, root)
+    ViewCompat.setStateDescription(root, when (state) {
+        ToggleableState.On -> "全部选中"
+        ToggleableState.Indeterminate -> "部分选中"
+        ToggleableState.Off -> "未选中"
+        null -> null
+    })
 }
 
 /** 二级分类行（detail_type_manage_list_item）。 */
@@ -278,7 +301,7 @@ internal fun bindSubCategoryRow(
 ) {
     binding.tvName.text = entity.name
     ManageIcons.applySubCategory(binding.imgIcon, entity)
-    bindSelectionCheck(binding.ckb, entity.id, selection)
+    bindSelectionCheck(binding.root, binding.ckb, entity.id, selection)
     binding.imgMove.visibility = View.GONE
     binding.imgCommonly.visibility = View.GONE
 }
@@ -289,7 +312,7 @@ internal fun bindTagRow(binding: DetailTagListItemBinding, tag: TagEntity, selec
     WidgetUtils.setCompoundDrawableStart(
         binding.tvName, R.drawable.ot_tag, ManageColors.tagColor(binding.root.context, tag.color)
     )
-    bindSelectionCheck(binding.ckb, tag.id, selection)
+    bindSelectionCheck(binding.root, binding.ckb, tag.id, selection)
     binding.imgMove.visibility = View.GONE
 }
 
@@ -297,6 +320,6 @@ internal fun bindTagRow(binding: DetailTagListItemBinding, tag: TagEntity, selec
 internal fun bindShopRow(binding: DetailShopListItemBinding, shop: ShopEntity, selection: ManageSelection? = null) {
     binding.tvName.text = shop.name
     ManageIcons.applyShop(binding.img, shop.icon)
-    bindSelectionCheck(binding.ckb, shop.id, selection)
+    bindSelectionCheck(binding.root, binding.ckb, shop.id, selection)
     binding.imgMove.visibility = View.GONE
 }

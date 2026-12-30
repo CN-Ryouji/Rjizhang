@@ -2,7 +2,6 @@ package com.oentap.ledger.detail
 
 import com.oentap.ledger.ui.inputLedgerText
 import com.oentap.ledger.ui.showLedgerMessage
-import com.oentap.ledger.ui.chooseOne
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -83,9 +82,8 @@ open class DetailListActivity : BaseActivity() {
     private var emptyTipRes: Int = R.string.detail_empty_tip
     private var customTitle: String? = null
 
-    /** 批量选择状态与原版底部操作条。 */
-    private var selectionMode: Boolean = false
-    private var loadedDetails: List<com.oentap.ledger.data.entity.DetailEntity> = emptyList()
+    private lateinit var batchBars: DetailBatchBars
+    private var loadedDetails: List<DetailEntity> = emptyList()
     /** 不限月份（原版 DetailQueryModel 时间区间为空）。 */
     private var allTime: Boolean = false
 
@@ -181,7 +179,7 @@ open class DetailListActivity : BaseActivity() {
         setupToolbar(binding.toolbar)
         // 走 supportActionBar 设置标题：onCreate 里直接改 toolbar.title 会在 onPostCreate 被 Activity 标签覆盖。
         customTitle?.let { setActionBarTitle(it) }
-        binding.toolbar.setNavigationOnClickListener { finish() }
+        binding.toolbar.setNavigationOnClickListener { performBackPressed() }
         // 菜单必须在 onCreateOptionsMenu 里声明：setupToolbar() 之后直接 inflateMenu 会被 ActionBar 覆盖。
         binding.toolbar.setOnMenuItemClickListener { item: MenuItem ->
             when (item.itemId) {
@@ -345,7 +343,7 @@ open class DetailListActivity : BaseActivity() {
 
     private fun setupList() {
         adapter = DetailListAdapter(
-            onItemClick = { detail -> if (selectionMode) adapter.toggleSelect(detail) else openDetail(detail) },
+            onItemClick = ::openDetail,
             // 原版：长按明细弹出操作菜单（批量操作/复制/拆分/退款/更多/删除），
             // 不是直接进批量选择模式
             onItemLongClick = { detail -> showDetailActionMenu(detail) },
@@ -361,7 +359,12 @@ open class DetailListActivity : BaseActivity() {
         )
         binding.rvList.layoutManager = LinearLayoutManager(this)
         binding.rvList.adapter = adapter
-        setupBatchBar()
+        batchBars = DetailBatchBars(
+            this, binding.layoutEdit, adapter, binding.rvList,
+            details = { loadedDetails }, bookId = { bookId },
+            onFinished = ::reload, onChrome = ::applyBatchChrome
+        )
+        batchBars.setup()
         // 原版 DetailListActivity.java:320 setHasFixedSize(true)；
         // :322-323 只关变更动画，保留插入/删除动画
         binding.rvList.setHasFixedSize(true)
@@ -435,7 +438,7 @@ open class DetailListActivity : BaseActivity() {
         bottom.tvLinkOff.setOnClickListener { linkOff() }
         bottom.tvCopy.setOnClickListener { copyAll() }
         // 原版 c0.java case 0 → mBatchUiHelper.d(null)：进批量模式但不预选任何明细
-        bottom.tvBatch.setOnClickListener { enterSelection(null) }
+        bottom.tvBatch.setOnClickListener { batchBars.enter() }
         bottom.tvRename.setOnClickListener { showRenameDialog() }
         binding.customBottomLayout.visibility = View.VISIBLE
         binding.customBottomLayout.addView(bottom.root)
@@ -536,7 +539,8 @@ open class DetailListActivity : BaseActivity() {
                         )
                         db.detailDao().insert(copy)
                     }
-                    db.accountDao().all().forEach { repo(db).recomputeAccountBalance(it.id) }
+                    val repository = LedgerRepository(db)
+                    db.accountDao().all().forEach { repository.recomputeAccountBalance(it.id) }
                     toast(getString(R.string.detail_link_copy_success))
                     finish()
                 }
@@ -603,7 +607,7 @@ open class DetailListActivity : BaseActivity() {
      * 动态菜单（批量操作/复制/拆分/退款/分期/取消关联/更多操作/删除），删除走逻辑删除。
      */
     private fun showDetailActionMenu(detail: DetailEntity) {
-        DetailActions.show(this, detail, onBatch = { enterSelection(detail) }) { reload() }
+        DetailActions.show(this, detail, onBatch = { batchBars.enter(detail) }) { reload() }
     }
 
     /**
@@ -622,7 +626,7 @@ open class DetailListActivity : BaseActivity() {
 
     /** 原版 j0.java:80-94：点日分组标题 → 按该组第一笔的日期新建一笔（保留当前时分）。 */
     private fun createNewOnDay(group: DetailGroup) {
-        if (selectionMode || DetailGrouping.isSortByAmount(sortType)) return
+        if (batchBars.selectionMode || DetailGrouping.isSortByAmount(sortType)) return
         val first = group.items.firstOrNull() ?: return
         val source = Calendar.getInstance().apply { timeInMillis = first.time }
         val target = Calendar.getInstance()
@@ -635,9 +639,6 @@ open class DetailListActivity : BaseActivity() {
     }
 
     private fun applyWindowInsets() {
-        // 批量选择时日期栏收起，操作栏直接贴近系统导航区。
-        com.oentap.ledger.core.util.InsetsUtils.setNavigationBarPadding(binding.layoutEdit.root)
-        com.oentap.ledger.core.util.InsetsUtils.setNavigationBarPadding(binding.rvList)
         com.oentap.ledger.core.util.InsetsUtils.setNavigationBarMargin(binding.fab, dp(12))
     }
 
@@ -762,276 +763,32 @@ open class DetailListActivity : BaseActivity() {
                 subCategoryIcons = loadSubCategoryIcons()
             }
             adapter.submit(groups, stats)
+            batchBars.update()
             renderEmpty(list.isEmpty())
             pendingBatchDetail?.let { target ->
                 pendingBatchDetail = null
-                if (loadedDetails.any { it.id == target.id }) enterSelection(target)
+                if (loadedDetails.any { it.id == target.id }) batchBars.enter(target)
             }
         }
     }
 
-    /** 原版底部批量操作条（detail_batch_edit_layout）。 */
-    private fun setupBatchBar() {
-        binding.layoutEdit.root.visibility = View.GONE
-        adapter.onSelectionChanged = { updateBatchBar() }
-        binding.layoutEdit.ckbAll.setOnClickListener {
-            if (binding.layoutEdit.ckbAll.isChecked) {
-                adapter.selectAll(loadedDetails)
-            } else {
-                adapter.clearSelection()
-            }
-        }
-        binding.layoutEdit.tvRemove.setOnClickListener { confirmDeleteSelected() }
-        binding.layoutEdit.tvCheck.setOnClickListener { markSelectedChecked() }
-        binding.layoutEdit.tvEdit.setOnClickListener { openBatchEdit() }
-        binding.layoutEdit.tvMigrate.setOnClickListener { migrateSelected() }
-        binding.layoutEdit.tvMerge.setOnClickListener { confirmMergeSelected() }
-        binding.layoutEdit.tvLink.setOnClickListener { confirmLinkSelected() }
-        binding.layoutEdit.tvExport.setOnClickListener { exportSelected() }
-    }
-
-    /** 长按明细进入批量模式（原版行为）；detail 为 null 表示关联组页「批量」按钮进入（不预选）。 */
-    private fun enterSelection(detail: com.oentap.ledger.data.entity.DetailEntity?) {
-        if (selectionMode) return
-        selectionMode = true
-        adapter.selectionMode = true
-        detail?.let { adapter.selected.add(it.id) }
-        adapter.notifyDataSetChanged()
-        binding.layoutEdit.root.visibility = View.VISIBLE
-        applyBatchChrome()
-        // 导航栏内边距已在 applyWindowInsets() 里按绝对值设好，这里不再累加（原版 u2.b.a 幂等）
-        updateBatchBar()
-    }
-
-    private fun exitSelection() {
-        selectionMode = false
-        adapter.selectionMode = false
-        binding.layoutEdit.root.visibility = View.GONE
-        binding.fab.visibility = if (hasDateBar) View.VISIBLE else View.GONE
-        binding.layoutTime.visibility = if (hasDateBar) View.VISIBLE else View.GONE
+    private fun applyBatchChrome(inBatch: Boolean) {
+        val normalVisibility = if (hasDateBar && !inBatch) View.VISIBLE else View.GONE
+        binding.fab.visibility = normalVisibility
+        binding.layoutTime.visibility = normalVisibility
         if (linkId > 0L) {
-            // 原版 DetailLinkActivity.onHideBatch：批量条退出后底部操作条滑入
-            binding.customBottomLayout.visibility = View.VISIBLE
-            binding.customBottomLayout.startAnimation(
-                android.view.animation.AnimationUtils.loadAnimation(this, R.anim.batch_edit_in)
-            )
-        }
-        updateBatchBar()
-    }
-
-    /** 批量模式隐藏 FAB 与底部日期条（原版由 MainActivity 底部栏让位）。 */
-    private fun applyBatchChrome() {
-        binding.fab.visibility = View.GONE
-        binding.layoutTime.visibility = View.GONE
-        if (linkId > 0L) {
-            // 原版 DetailLinkActivity.onShowBatch(true)：底部操作条隐藏并滑出
-            binding.customBottomLayout.visibility = View.GONE
-            binding.customBottomLayout.startAnimation(
-                android.view.animation.AnimationUtils.loadAnimation(this, R.anim.batch_edit_out)
-            )
-        }
-    }
-
-    private fun updateBatchBar() {
-        if (!selectionMode) return
-        val count = adapter.selected.size
-        binding.layoutEdit.tvCount.text = getString(R.string.batch_count, count)
-        val total = loadedDetails.filter { adapter.selected.contains(it.id) }
-            .filter { it.detailType == com.oentap.ledger.data.entity.DetailEntity.TYPE_SPEEDING }
-            .sumOf { it.amount }
-        binding.layoutEdit.tvAmount.text = if (settings.hideAmount) DetailFormat.HIDE_TEXT else AmountUtils.display(total, settings.amountCompact)
-        binding.layoutEdit.ckbAll.isChecked = count > 0 && count == loadedDetails.size
-        val enabled = count > 0
-        binding.layoutEdit.tvRemove.isEnabled = enabled
-        binding.layoutEdit.tvCheck.isEnabled = enabled
-        binding.layoutEdit.tvEdit.isEnabled = enabled
-        binding.layoutEdit.tvExport.isEnabled = enabled
-        binding.layoutEdit.tvMigrate.isEnabled = enabled
-        binding.layoutEdit.tvMerge.isEnabled = count >= 2
-        binding.layoutEdit.tvLink.isEnabled = count >= 2
-    }
-
-    private fun confirmDeleteSelected() {
-        val ids = adapter.selected.toList()
-        if (ids.isEmpty()) return
-        showLedgerMessage(getText(R.string.action_delete), String.format("确定删除选中的 %d 笔明细吗？", ids.size),
-            getText(R.string.action_delete)) {
-            lifecycleScope.launch {
-                val db = AppDatabase.get(this@DetailListActivity)
-                val repo = LedgerRepository(db)
-                ids.forEach { repo.delete(it) }
-                db.accountDao().all().forEach { repo.recomputeAccountBalance(it.id) }
-                exitSelection()
-                reload()
-            }
+            binding.customBottomLayout.visibility = if (inBatch) View.GONE else View.VISIBLE
+            val animation = if (inBatch) R.anim.batch_edit_out else R.anim.batch_edit_in
+            binding.customBottomLayout.startAnimation(android.view.animation.AnimationUtils.loadAnimation(this, animation))
         }
     }
 
     override fun onBackPressedCompat(): Boolean {
-        if (selectionMode) {
-            exitSelection()
+        if (::batchBars.isInitialized && batchBars.selectionMode) {
+            batchBars.exit()
             return true
         }
         return super.onBackPressedCompat()
-    }
-
-
-    /** 批量对账：把选中明细标记为已核对（口径同 ExtraReconciliation：refundAccountId == -100）。 */
-    private fun markSelectedChecked() {
-        val ids = adapter.selected.toList()
-        if (ids.isEmpty()) return
-        lifecycleScope.launch {
-            val db = AppDatabase.get(this@DetailListActivity)
-            ids.forEach { id ->
-                db.detailDao().findById(id)?.let { detail ->
-                    com.oentap.ledger.extra.ExtraReconciliation.setChecked(db, detail, true)
-                }
-            }
-            toast(getString(R.string.account_reconciliation_confirm_tip, ids.size))
-            exitSelection()
-            reload()
-        }
-    }
-
-    /** 批量迁出：把选中明细移动到其它账本。 */
-    private fun migrateSelected() {
-        val ids = adapter.selected.toList()
-        if (ids.isEmpty()) return
-        lifecycleScope.launch {
-            val db = AppDatabase.get(this@DetailListActivity)
-            val books = db.accountBookDao().all().filter { it.id != bookId }
-            if (books.isEmpty()) return@launch
-            val names = books.map { it.name }.toTypedArray()
-            chooseOne(getString(R.string.action_migrate), names.toList(), -1) { which ->
-                lifecycleScope.launch {
-                    val target = books[which]
-                    ids.forEach { id ->
-                        db.detailDao().findById(id)?.let { detail ->
-                            detail.bookId = target.id
-                            detail.lastUpdateTime = System.currentTimeMillis()
-                            db.detailDao().update(detail)
-                        }
-                    }
-                    db.accountDao().all().forEach { repo(db).recomputeAccountBalance(it.id) }
-                    exitSelection()
-                    reload()
-                }
-            }
-        }
-    }
-
-    /** 合并明细：把选中明细合成一笔（金额相加，保留最早那笔的分类/账户）。 */
-    private fun confirmMergeSelected() {
-        val ids = adapter.selected.toList()
-        if (ids.size < 2) return
-        showLedgerMessage(getText(R.string.detail_merge), getString(R.string.detail_merge_msg, ids.size)) {
-            lifecycleScope.launch {
-                val db = AppDatabase.get(this@DetailListActivity)
-                val repo = repo(db)
-                val details = ids.mapNotNull { db.detailDao().findById(it) }.sortedBy { it.time }
-                if (details.size < 2) return@launch
-                val base = details.first()
-                base.amount = details.sumOf { it.amount }
-                base.lastUpdateTime = System.currentTimeMillis()
-                db.detailDao().update(base)
-                details.drop(1).forEach { repo.delete(it.id) }
-                db.accountDao().all().forEach { repo.recomputeAccountBalance(it.id) }
-                exitSelection()
-                reload()
-            }
-        }
-    }
-
-    /** 导出明细：把选中明细拼成 CSV 文本分享。 */
-    private fun exportSelected() {
-        val details = loadedDetails.filter { adapter.selected.contains(it.id) }
-        if (details.isEmpty()) return
-        val accounts = adapter.renderer.accountNames
-        val fmt = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault())
-        val sb = StringBuilder()
-        sb.append("日期,类型,分类,账户,金额,备注\n")
-        details.forEach { d ->
-            val type = if (d.detailType == com.oentap.ledger.data.entity.DetailEntity.TYPE_INCOME) "收入" else "支出"
-            sb.append(fmt.format(java.util.Date(d.time))).append(',')
-                .append(type).append(',')
-                .append(d.typeName ?: "").append(',')
-                .append(accounts[d.accountId] ?: "").append(',')
-                .append(AmountUtils.plain(d.amount)).append(',')
-                .append((d.remark ?: "").replace(",", " ")).append('\n')
-        }
-        val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(android.content.Intent.EXTRA_SUBJECT, getString(R.string.action_export))
-            putExtra(android.content.Intent.EXTRA_TEXT, sb.toString())
-        }
-        startActivity(android.content.Intent.createChooser(intent, getString(R.string.action_export)))
-    }
-
-    private fun repo(db: AppDatabase) = LedgerRepository(db)
-
-    /** 关联明细：给选中的多笔明细打上同一个 linkId（行内会显示关联图标）。 */
-    private fun confirmLinkSelected() {
-        val ids = adapter.selected.toList()
-        if (ids.size < 2) return
-        showLedgerMessage(getText(R.string.detail_link), getString(R.string.batch_link, ids.size)) {
-            lifecycleScope.launch {
-                val db = AppDatabase.get(this@DetailListActivity)
-                // 原版 batch/base.a：先建 DetailLinkEntity("关联明细") 拿新组 id，再把这几笔挂上去。
-                // 不能用 ids.min()：detail 与 detail_link 是两张表的自增 id，会互相撞号。
-                val linkId = db.detailLinkDao().insert(
-                    com.oentap.ledger.data.entity.DetailLinkEntity(
-                        name = getString(R.string.detail_link_default_name)
-                    )
-                )
-                ids.forEach { id ->
-                    db.detailDao().findById(id)?.let { detail ->
-                        detail.linkId = linkId
-                        detail.lastUpdateTime = System.currentTimeMillis()
-                        db.detailDao().update(detail)
-                    }
-                }
-                toast(getString(R.string.batch_link_success))
-                exitSelection()
-                reload()
-            }
-        }
-    }
-
-
-    /**
-     * 批量编辑入口，对齐原版 `detail/base/i.java case 2`：
-     * 按 detailType 分组（跳过系统明细 4），单一类型直接进页面，多类型先弹类型选择。
-     */
-    private fun openBatchEdit() {
-        val selected = adapter.selected.toSet()
-        if (selected.isEmpty()) return
-        val byType = loadedDetails.filter { selected.contains(it.id) && it.detailType != DetailEntity.TYPE_SYSTEM }
-            .groupBy { it.detailType }
-        if (byType.isEmpty()) {
-            toast(getString(R.string.batch_no_change))
-            return
-        }
-        if (byType.size > 1) {
-            val types = byType.keys.toList()
-            // 原版 DetailBatchEditDialog：标题 batch_edit_dialog_title，每项 batch_edit_item(%d笔%s)
-            val labels = types.map {
-                    getString(R.string.batch_edit_item, byType.getValue(it).size, batchTypeLabel(it))
-                }
-            chooseOne(getString(R.string.batch_edit_dialog_title), labels, -1) { which ->
-                val type = types[which]
-                DetailBatchEditActivity.start(this, byType.getValue(type).map { it.id }.toLongArray(), type)
-            }
-            return
-        }
-        val entry = byType.entries.first()
-        DetailBatchEditActivity.start(this, entry.value.map { it.id }.toLongArray(), entry.key)
-    }
-
-    private fun batchTypeLabel(type: Int): String = when (type) {
-        DetailEntity.TYPE_INCOME -> "收入"
-        DetailEntity.TYPE_TRANSFER -> "转账"
-        DetailEntity.TYPE_BORROW -> "借贷"
-        else -> "支出"
     }
 
     private suspend fun loadAccountNames(): Map<Long, String> =

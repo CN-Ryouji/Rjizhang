@@ -21,6 +21,11 @@ class AutoSettings private constructor(private val sp: SharedPreferences) {
         if (!sp.contains(KEY_ENABLED)) enabled = true
     }
 
+    /** 应用内的授权流程由用户最后确认开启，首次连接服务时保留原来的关闭状态。 */
+    fun prepareServiceAuthorization() {
+        if (!sp.contains(KEY_ENABLED)) enabled = false
+    }
+
     /** 短信识别开关（原版 open_sms）。 */
     var smsEnabled: Boolean
         get() = sp.getBoolean(KEY_SMS, false)
@@ -44,6 +49,11 @@ class AutoSettings private constructor(private val sp: SharedPreferences) {
     var checkOnLaunch: Boolean
         get() = sp.getBoolean(KEY_CHECK_ON_LAUNCH, true)
         set(value) = sp.edit().putBoolean(KEY_CHECK_ON_LAUNCH, value).apply()
+
+    /** 区分首次申请和系统已不再弹出发送通知授权框的情况。 */
+    var requestedNotifications: Boolean
+        get() = sp.getBoolean(KEY_REQUESTED_NOTIFICATIONS, false)
+        set(value) = sp.edit().putBoolean(KEY_REQUESTED_NOTIFICATIONS, value).apply()
 
     /**
      * 识别成功后是否直接入账（true）/ 存入草稿箱待确认（false）。
@@ -247,6 +257,7 @@ class AutoSettings private constructor(private val sp: SharedPreferences) {
         private const val KEY_SHOW_REPEAT = "auto_show_repeat"
         private const val KEY_REMOVE_RECENT = "auto_remove_recent"
         private const val KEY_CHECK_ON_LAUNCH = "auto_check_on_launch"
+        private const val KEY_REQUESTED_NOTIFICATIONS = "auto_requested_notifications"
         private const val KEY_DIRECT_SAVE = "auto_direct_save"
         private const val KEY_CONFIRM_PANEL = "auto_confirm_panel"
         private const val KEY_PENDING_CONFIRM = "auto_pending_confirm"

@@ -1,19 +1,24 @@
 package com.oentap.ledger.auto
 
-import com.oentap.ledger.ui.showLedgerMessage
+import android.Manifest
 import android.app.Activity
+import android.app.NotificationManager
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import android.view.accessibility.AccessibilityManager
 import android.widget.Toast
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import com.google.android.accessibility.selecttospeak.SelectToSpeakService
-import com.oentap.ledger.auto.AutoAccessibilityService
 import com.oentap.ledger.R
 import com.oentap.ledger.auto.data.AutoSettings
+import com.oentap.ledger.ui.showLedgerMessage
 
 /**
  * 自动记账的对外入口与权限工具（原版 setting/auto/AutoSettingActivity 的静态方法）。
@@ -44,9 +49,12 @@ object AutoStarter {
         return try {
             val manager = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
                 ?: return false
-            val target = SelectToSpeakService::class.java.name
+            val target = componentName(context)
             manager.getEnabledAccessibilityServiceList(android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
-                .any { it.resolveInfo?.serviceInfo?.name == target }
+                .any { info ->
+                    val service = info.resolveInfo?.serviceInfo ?: return@any false
+                    service.packageName == target.packageName && service.name == target.className
+                }
         } catch (e: Exception) {
             false
         }
@@ -67,11 +75,39 @@ object AutoStarter {
         if (!go(context, intent)) openAccessibilitySettings(context)
     }
 
-    /** 悬浮窗权限是否已授予（Android 6 以下默认 true）。 */
+    /** 无法取得授权状态时，确认面板仍可走应用内确认页。 */
     fun hasOverlayPermission(context: Context): Boolean = try {
         Settings.canDrawOverlays(context)
     } catch (e: Exception) {
-        true
+        false
+    }
+
+    private fun hasNotificationAccess(context: Context): Boolean = try {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            context.getSystemService(NotificationManager::class.java)?.isNotificationListenerAccessGranted(
+                ComponentName(context, AutoNotificationListener::class.java)
+            ) == true
+        } else {
+            context.packageName in NotificationManagerCompat.getEnabledListenerPackages(context)
+        }
+    } catch (e: Exception) {
+        false
+    }
+
+    internal fun needsNotificationPermission(context: Context): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+
+    internal fun permissions(context: Context): AutoPermissionState {
+        val settings = AutoSettings.get(context)
+        return AutoPermissionState(
+            hasSources = settings.sourceConfig().packages().isNotEmpty(),
+            accessibility = isAccessibilityServiceOn(context),
+            confirmPanel = settings.confirmPanel,
+            overlay = hasOverlayPermission(context),
+            notificationAccess = hasNotificationAccess(context),
+            notifications = !needsNotificationPermission(context) && NotificationManagerCompat.from(context).areNotificationsEnabled()
+        )
     }
 
     /** 跳「显示在其他应用上层」授权页。 */
@@ -87,6 +123,12 @@ object AutoStarter {
 
     /** 跳「通知使用权」设置（通知监听服务）。 */
     fun openNotificationListenerSettings(context: Context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val listener = ComponentName(context, AutoNotificationListener::class.java)
+            val detail = Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+                .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, listener.flattenToString())
+            if (go(context, detail)) return
+        }
         if (!go(context, Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))) {
             go(context, Intent(Settings.ACTION_SETTINGS))
         }
@@ -103,18 +145,14 @@ object AutoStarter {
         }
     }
 
-    /**
-     * 启动检查无障碍服务状态（原版 AutoSettingActivity.openAccessibilitySetting）。
-     *
-     * 只在「开关打开 + 启动检查开关打开 + 服务未运行」时弹一次，用户确认后写回 false 不再打扰。
-     */
+    /** 仅在启动时提醒影响页面识别的无障碍服务；可选权限由用户在自动记账页管理。 */
     fun checkOnLaunch(activity: Activity) {
         val settings = AutoSettings.get(activity)
         if (!settings.enabled || !settings.checkOnLaunch) return
         if (isAccessibilityServiceOn(activity)) return
-        activity.showLedgerMessage(activity.getText(R.string.auto_switch_setting_toast_title),
-            activity.getText(R.string.auto_switch_setting_toast), activity.getText(R.string.auto_permission_auto_go),
-            onCancel = { settings.checkOnLaunch = false }) { openAccessibilitySettings(activity) }
+        activity.showLedgerMessage("无障碍服务已关闭", "在无障碍设置中开启「一点记-自动记账」，即可继续识别账单页面。",
+            activity.getText(R.string.auto_permission_auto_go), other = "不再提醒",
+            onOther = { settings.checkOnLaunch = false }) { openAccessibilitySettings(activity) }
     }
 
     /** 打开其它模块的页面（目标页启动异常时记录日志而不崩溃）。 */
