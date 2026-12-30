@@ -38,49 +38,70 @@ internal object LchArchive {
         }
     }
 
+    private fun ZipFile.databaseEntry(): Pair<String, Boolean> {
+        val entry = fileHeaders.singleOrNull { header ->
+            val name = header.fileName.substringAfterLast('/')
+            !header.isDirectory && (name.endsWith("_db2", true) || name.endsWith("_db", true) ||
+                name.equals("data.mdb", true) || legacyDatabase.matches(name))
+        } ?: throw ImportProblem("找不到唯一的账本数据库，请选择完整的小星记账 .lch 备份。")
+        return entry.fileName to entry.isEncrypted
+    }
+
+    private fun extract(archive: File, entryName: String, password: CharArray): LchPreview {
+        return ZipFile(archive, password).use { zip ->
+            val entry = zip.fileHeaders.singleOrNull { it.fileName == entryName }
+                ?: throw ImportProblem("找不到唯一的账本数据库，请选择完整的小星记账 .lch 备份。")
+            if (entry.uncompressedSize !in 1..LIMIT) throw ImportProblem("数据库为空或超过 128 MB。")
+            val bytes = ByteArray(entry.uncompressedSize.toInt())
+            try {
+                zip.getInputStream(entry).use { source ->
+                    var position = 0
+                    while (position < bytes.size) {
+                        val size = source.read(bytes, position, minOf(32768, bytes.size - position))
+                        if (size <= 0) throw ImportProblem("数据库长度校验失败，请使用完整的备份。")
+                        position += size
+                    }
+                    if (source.read() != -1) throw ImportProblem("数据库长度与备份记录不符。")
+                }
+                val fingerprint = MessageDigest.getInstance("SHA-256").digest(bytes)
+                    .joinToString("") { "%02x".format(it) }
+                val rows = ObjectBoxReader(ByteBuffer.wrap(bytes)).read()
+                val deletedBooks = rows["AccountBookEntity"].orEmpty().filter { it.flag("isDelete") }.map { it.id }.toSet()
+                val all = rows["DetailEntity"].orEmpty()
+                val live = all.filterNot { it.flag("isDelete") || it.book in deletedBooks }
+                if (live.isEmpty()) throw ImportProblem("备份中没有可导入的账单。")
+                if (live.any { it.long("time") <= 0 || it.int("detailType") !in 0..4 || !it.amount("amount").isFinite() }) {
+                    throw ImportProblem("备份包含无法识别的日期、金额或收支类型。")
+                }
+                LchPreview(fingerprint, rows - "DetailEntity", live.groupBy { it.book }, all.size - live.size)
+            } finally {
+                bytes.fill(0)
+            }
+        }
+    }
+
     fun read(cacheDir: File, input: InputStream, password: CharArray): LchPreview {
         var temporary: File? = null
+        var usedDefaultKey = false
         try {
             val archive = File.createTempFile("ledger-", ".lch", cacheDir)
             temporary = archive
             input.copyBounded(archive)
-            return ZipFile(archive, password).use { zip ->
-                val entry = zip.fileHeaders.singleOrNull { header ->
-                    val name = header.fileName.substringAfterLast('/')
-                    !header.isDirectory && (name.endsWith("_db2", true) || name.endsWith("_db", true) ||
-                        name.equals("data.mdb", true) || legacyDatabase.matches(name))
-                } ?: throw ImportProblem("找不到唯一的账本数据库，请选择完整的小星记账 .lch 备份。")
-                if (entry.uncompressedSize !in 1..LIMIT) throw ImportProblem("数据库为空或超过 128 MB。")
-                if (entry.isEncrypted && password.isEmpty()) {
-                    throw ImportProblem("此备份已加密。若小星记账恢复时无需输入密码，请在原应用恢复后导出 .xls 账单。", encrypted = true)
-                }
-                val bytes = ByteArray(entry.uncompressedSize.toInt())
-                try {
-                    zip.getInputStream(entry).use { source ->
-                        var position = 0
-                        while (position < bytes.size) {
-                            val size = source.read(bytes, position, minOf(32768, bytes.size - position))
-                            if (size <= 0) throw ImportProblem("数据库长度校验失败，请使用完整的备份。")
-                            position += size
-                        }
-                        if (source.read() != -1) throw ImportProblem("数据库长度与备份记录不符。")
-                    }
-                    val fingerprint = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
-                    val rows = ObjectBoxReader(ByteBuffer.wrap(bytes)).read()
-                    val deletedBooks = rows["AccountBookEntity"].orEmpty().filter { it.flag("isDelete") }.map { it.id }.toSet()
-                    val all = rows["DetailEntity"].orEmpty()
-                    val live = all.filterNot { it.flag("isDelete") || it.book in deletedBooks }
-                    if (live.isEmpty()) throw ImportProblem("备份中没有可导入的账单。")
-                    if (live.any { it.long("time") <= 0 || it.int("detailType") !in 0..4 || !it.amount("amount").isFinite() }) {
-                        throw ImportProblem("备份包含无法识别的日期、金额或收支类型。")
-                    }
-                    LchPreview(fingerprint, rows - "DetailEntity", live.groupBy { it.book }, all.size - live.size)
-                } finally {
-                    bytes.fill(0)
-                }
+            val (entryName, encrypted) = ZipFile(archive).use { it.databaseEntry() }
+            usedDefaultKey = encrypted && password.isEmpty()
+            val key = if (usedDefaultKey) LchDefaultKey.copyPassword() else password
+            try {
+                return extract(archive, entryName, key)
+            } finally {
+                if (usedDefaultKey) key.fill(0.toChar())
             }
         } catch (e: ZipException) {
-            if (e.type == ZipException.Type.WRONG_PASSWORD) throw ImportProblem("备份密码不正确，请重新输入。")
+            if (e.type == ZipException.Type.WRONG_PASSWORD) {
+                if (usedDefaultKey) {
+                    throw ImportProblem("此备份已加密，请输入备份密码，或改用小星记账 .xls 导入。", encrypted = true)
+                }
+                throw ImportProblem("备份密码不正确，请重新输入。")
+            }
             throw ImportProblem("备份损坏或格式不兼容，请检查文件和密码。")
         } catch (e: IOException) {
             throw ImportProblem("读取失败，请检查文件权限、剩余空间和备份完整性。")

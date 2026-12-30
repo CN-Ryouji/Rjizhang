@@ -109,6 +109,9 @@ class LchImportActivity : GlassPage() {
                                 modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp)
                                     .background(colors.surface, RoundedCornerShape(14.dp)).padding(16.dp)
                                     .semantics { contentDescription = "备份密码" })
+                            Text("仅当备份使用了其他密码时需要填写。",
+                                modifier = Modifier.padding(top = 8.dp),
+                                color = colors.onSurfaceVariantSummary, fontSize = 14.sp)
                         }
                     }
                 }

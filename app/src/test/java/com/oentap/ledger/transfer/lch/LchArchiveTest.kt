@@ -11,6 +11,7 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import net.lingala.zip4j.ZipFile
 import net.lingala.zip4j.model.ZipParameters
+import net.lingala.zip4j.model.enums.AesKeyStrength
 import net.lingala.zip4j.model.enums.EncryptionMethod
 
 class LchArchiveTest {
@@ -82,6 +83,30 @@ class LchArchiveTest {
         val preview = read("ledgerTest".toCharArray(), bytes)
         assertEquals(5, preview.count)
         assertEquals(read("ledgerTest".toCharArray()).fingerprint, preview.fingerprint)
+    }
+
+    @Test fun readsStandardEncryptedLegacyBackupWithoutPromptingForPassword() {
+        val database = sampleDatabase()
+        val legacy = folder.newFile("standard.lch")
+        val defaultKey = LchDefaultKey.copyPassword()
+        try {
+            ZipFile(legacy, defaultKey).use { zip ->
+                val parameters = ZipParameters().apply {
+                    fileNameInZip = "v3.6.0_data"
+                    isEncryptFiles = true
+                    encryptionMethod = EncryptionMethod.AES
+                    aesKeyStrength = AesKeyStrength.KEY_STRENGTH_256
+                }
+                zip.addStream(database.inputStream(), parameters)
+            }
+        } finally {
+            defaultKey.fill(0.toChar())
+        }
+
+        val preview = read(charArrayOf(), legacy.readBytes())
+        val plain = read(charArrayOf(), archive(database, "data.mdb"))
+        assertEquals(5, preview.count)
+        assertEquals(plain.fingerprint, preview.fingerprint)
     }
 
     private fun archive(database: ByteArray, vararg entries: String) =

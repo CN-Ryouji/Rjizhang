@@ -29,7 +29,7 @@ class LedgerHelpActivity : GlassPage() {
                 SmallTitle("迁移账单")
                 Card(group) {
                     ArrowPreference(title = "导入 .lch 备份",
-                        summary = "打开「账单导入」，选择 .lch 格式和备份文件。若文件已加密，输入备份密码，再核对账本和笔数。",
+                        summary = "打开「账单导入」，选择 .lch 备份后会自动解密并预览。核对账本和笔数后确认导入。",
                         onClick = { TransferEntry.openImport(this@LedgerHelpActivity) })
                     ArrowPreference(title = "导入或导出表格",
                         summary = "导入微信、支付宝或其他来源的账单时，先选对应来源和目标账本。",
