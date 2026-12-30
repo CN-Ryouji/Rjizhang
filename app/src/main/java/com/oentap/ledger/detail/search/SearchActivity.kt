@@ -4,465 +4,306 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.text.Editable
-import android.text.TextWatcher
-import android.view.Menu
-import android.view.MenuItem
-import android.view.View
-import android.view.inputmethod.EditorInfo
-import android.view.inputmethod.InputMethodManager
-import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.ConcatAdapter
 import androidx.recyclerview.widget.LinearLayoutManager
-import com.google.android.material.chip.Chip
+import androidx.recyclerview.widget.RecyclerView
 import com.oentap.ledger.R
 import com.oentap.ledger.core.Settings
-import com.oentap.ledger.core.base.BaseActivity
+import com.oentap.ledger.core.base.GlassViewActivity
 import com.oentap.ledger.core.util.AmountUtils
+import com.oentap.ledger.core.util.DateUtils
 import com.oentap.ledger.data.AppDatabase
-import com.oentap.ledger.detail.DetailVisibility
 import com.oentap.ledger.data.entity.DetailEntity
 import com.oentap.ledger.databinding.MainSearchActivityBinding
 import com.oentap.ledger.detail.DetailActions
 import com.oentap.ledger.detail.DetailBatchBars
+import com.oentap.ledger.detail.DetailFormat
 import com.oentap.ledger.detail.DetailGroup
 import com.oentap.ledger.detail.DetailGrouping
 import com.oentap.ledger.detail.DetailListAdapter
+import com.oentap.ledger.detail.DetailOpen
+import com.oentap.ledger.detail.DetailStats
+import com.oentap.ledger.detail.DetailVisibility
+import com.oentap.ledger.detail.extra.ExtraDb
 import com.oentap.ledger.extra.DetailFilter
+import com.oentap.ledger.extra.QuickDate
 import com.oentap.ledger.extra.SearchFilterActivity
+import com.oentap.ledger.extra.datePresets
+import com.oentap.ledger.extra.loadFilterNames
+import com.oentap.ledger.extra.searchFilterSummary
 import com.oentap.ledger.main.entry.DetailCreateActivity
+import com.oentap.ledger.ui.ledgerContent
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import java.util.Calendar
+import kotlin.math.abs
 
-/**
- * 明细搜索页（原版 detail/search/SearchActivity 的裁剪版）。
- *
- * 布局：res/layout/main_search_activity.xml
- * - 工具栏内嵌搜索框（edt）+ 清空按钮
- * - 结果列表：统计卡 + 按日分组 + 明细行（复用详情列表的适配器）
- * - 菜单：只有「筛选」一项（原版 common_action_menu_filter），图标随是否有筛选条件切换
- * - 搜索历史：layout_history / group_history / tv_clear_history（Chip 动态填充）
- * - 空态：未输入且无筛选时显示提示（tv_tip），无结果显示 EmptyView
- *
- * 批量模式：复用 detail/DetailBatchBars（等价原版 mBatchUiHelper），长按明细 →「批量操作」进入。
- */
-open class SearchActivity : BaseActivity() {
-
-    private lateinit var binding: MainSearchActivityBinding
+/** 首页、全部明细和批量操作入口共用搜索页。 */
+open class SearchActivity : GlassViewActivity() {
+    private val binding by lazy { MainSearchActivityBinding.inflate(layoutInflater) }
+    private val db by lazy { AppDatabase.get(this) }
+    private val settings by lazy { Settings.get(this) }
+    private val historyPrefs by lazy { getSharedPreferences("search_history", Context.MODE_PRIVATE) }
     private lateinit var adapter: DetailListAdapter
-
-    private var bookId: Long = 0L
-    private var sortType: Int = DetailGrouping.SORT_DATE_DESC
-    private var lastKeyword: String = ""
-
-    /** 当前搜索结果（全选 / 合计 / 批量操作的数据源）。 */
-    private var loadedDetails: List<DetailEntity> = emptyList()
-
-    /** 批量操作条（原版 SearchActivity.mBatchUiHelper）。 */
     private lateinit var batchBars: DetailBatchBars
-
-    /** 高级筛选条件（原版 SearchViewModel.mFilterModel）。 */
-    private var filter: DetailFilter? = null
-
-    /** 工具栏「筛选」菜单项，用于切换图标（原版 SearchActivity.mMenuItem）。 */
-    private var filterMenuItem: MenuItem? = null
-
+    private var bookId = 0L
+    private var query by mutableStateOf("")
+    private var sortType by mutableIntStateOf(DetailGrouping.SORT_DATE_DESC)
+    private var stats by mutableStateOf(DetailStats())
+    private var filter by mutableStateOf<DetailFilter?>(null)
+    private var history by mutableStateOf<List<String>>(emptyList())
+    private var dates by mutableStateOf<List<QuickDate>>(emptyList())
+    private var loadedDetails: List<DetailEntity> = emptyList()
+    private var pendingSelection: LongArray? = null
     private var searchJob: Job? = null
 
-    /** 批量入口待预选的明细 id（原版 init3）。 */
-    private var pendingBatchDetailId: Long = 0L
-
-    private val settings: Settings get() = Settings.get(this)
-
-    override fun initContentView() {
-        binding = MainSearchActivityBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+    private val filterLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            applyFilter(DetailFilter.fromJson(result.data?.getStringExtra(SearchFilterActivity.RESULT_FILTER)))
+        }
     }
+
+    override fun initContentView() = setContentView(binding.root)
 
     override fun initView(savedInstanceState: Bundle?) {
-        bookId = settings.currentBookId
-        // 原版 SearchActivity.java:52-57 startForBatch：进页即带筛选条件与待选明细
-        filter = DetailFilter.fromJson(intent.getStringExtra(EXTRA_FILTER))
-        pendingBatchDetailId = intent.getLongExtra(EXTRA_BATCH_DETAIL_ID, 0L)
-        filter?.bookIds?.firstOrNull()?.takeIf { it > 0L }?.let { bookId = it }
-        setupActionBar()
-        setupSearchBar()
+        pageTitle = getString(R.string.search_hint_home)
+        query = savedInstanceState?.getString(STATE_QUERY).orEmpty()
+        sortType = savedInstanceState?.getInt(STATE_SORT) ?: DetailGrouping.SORT_DATE_DESC
+        val source = savedInstanceState ?: intent.extras
+        filter = DetailFilter.fromJson(source?.getString(EXTRA_FILTER))?.takeUnless { it.isEmpty }
+        pendingSelection = if (savedInstanceState != null) savedInstanceState.getLongArray(STATE_SELECTION)
+            else intent.getLongExtra(EXTRA_BATCH_DETAIL_ID, 0L).takeIf { it > 0L }?.let { longArrayOf(it) }
+        history = historyPrefs.getString(KEY_HISTORY, "").orEmpty().lines().filter { it.isNotBlank() }
         setupList()
-        setupBatchBars()
-        loadHistory()
-
-        lifecycleScope.launch {
-            if (bookId <= 0L) {
-                bookId = AppDatabase.get(this@SearchActivity).accountBookDao().all().firstOrNull()?.id ?: 1L
-            }
-            if (pendingBatchDetailId > 0L) {
-                enterBatchWith(pendingBatchDetailId)
-                pendingBatchDetailId = 0L
-            } else if (filter?.isEmpty == false) {
-                // 带筛选条件进入（原版 startForBatch）：没有关键字也按条件查
-                searchNow("")
-            } else {
-                focusInput()
-            }
-        }
+        setupSearchBar(autoFocus = savedInstanceState == null && filter == null && pendingSelection == null)
+        search()
     }
 
-    /**
-     * 原版 SearchViewModel.java:441-450：进页即进入批量模式并预选该笔。
-     * 列表要先加载出来才能预选，因此等 [searchNow] 完成后再调用。
-     */
-    private fun enterBatchWith(detailId: Long) {
-        searchNow("") {
-            val detail = loadedDetails.firstOrNull { it.id == detailId }
-            if (detail != null) {
-                batchBars.enter(detail)
-                hideInput()
-            }
-        }
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString(STATE_QUERY, query)
+        outState.putInt(STATE_SORT, sortType)
+        outState.putString(EXTRA_FILTER, DetailFilter.toJson(filter))
+        val selection = if (batchBars.selectionMode) adapter.selected.toLongArray() else pendingSelection
+        outState.putLongArray(STATE_SELECTION, selection)
+        super.onSaveInstanceState(outState)
     }
 
-    // ---------------- 工具栏 ----------------
-
-    private fun setupActionBar() {
-        setupToolbar(binding.toolbar)
-        binding.toolbar.setNavigationOnClickListener { performBackPressed() }
-        // 菜单必须在 onCreateOptionsMenu 里声明：setupToolbar() 后直接 inflateMenu 会被 ActionBar 覆盖。
-        binding.toolbar.setOnMenuItemClickListener { item: MenuItem ->
-            when (item.itemId) {
-                R.id.action_filter -> {
-                    openFilter()
-                    true
-                }
-                else -> false
-            }
-        }
+    override fun onResume() {
+        super.onResume()
+        dates = datePresets(DateUtils.dayStart(System.currentTimeMillis()), settings).drop(1).take(4)
     }
-
-    override fun onCreateOptionsMenu(menu: Menu): Boolean {
-        // 原版 SearchActivity.java:145-150 只 inflate common_action_menu_filter
-        menuInflater.inflate(R.menu.common_action_menu_filter, menu)
-        filterMenuItem = menu.findItem(R.id.action_filter)
-        updateFilterIcon()
-        return true
-    }
-
-    /** 原版 SearchActivity.java:121-124：有筛选条件时图标换成 ic_action_filter_check。 */
-    private fun updateFilterIcon() {
-        val hasFilter = filter?.isEmpty == false
-        filterMenuItem?.setIcon(if (hasFilter) R.drawable.ic_action_filter_check else R.drawable.ic_action_filter)
-    }
-
-    /** 原版 SearchActivity.java:203-215：跳高级筛选并等待结果。 */
-    @Suppress("DEPRECATION")
-    private fun openFilter() {
-        SearchFilterActivity.startForResult(this, filter, REQUEST_FILTER, SearchFilterActivity.FROM_SEARCH)
-    }
-
-    @Deprecated("原版 SearchActivity.onActivityResult")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == REQUEST_FILTER && resultCode == Activity.RESULT_OK) {
-            filter = DetailFilter.fromJson(data?.getStringExtra(SearchFilterActivity.RESULT_FILTER))
-            updateFilterIcon()
-            // 原版：设置筛选条件后直接 loadData()（没有关键字也会按条件查）
-            searchNow(lastKeyword)
-        }
-    }
-
-    private fun setupSearchBar() {
-        binding.imgClear.visibility = View.GONE
-        binding.edt.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                binding.imgClear.visibility = if (s.isNullOrEmpty()) View.GONE else View.VISIBLE
-                scheduleSearch(s?.toString().orEmpty())
-            }
-
-            override fun afterTextChanged(s: Editable?) = Unit
-        })
-        binding.edt.setOnEditorActionListener { _, actionId, _ ->
-            if (actionId == EditorInfo.IME_ACTION_SEARCH) {
-                hideInput()
-                searchNow(binding.edt.text.toString())
-                true
-            } else {
-                false
-            }
-        }
-        binding.imgClear.setOnClickListener { binding.edt.setText("") }
-    }
-
-    // ---------------- 列表 ----------------
-
-    private fun setupList() {
-        adapter = DetailListAdapter(
-            onItemClick = ::openDetail,
-            onItemLongClick = { detail ->
-                DetailActions.show(this, detail, onBatch = {
-                    if (::batchBars.isInitialized) batchBars.enter(detail)
-                }) { searchNow(lastKeyword) }
-            },
-            // 原版 SearchActivity 的统计卡没有点击监听（只有排序行可点），这里保持一致。
-            onStatsClick = { _ -> Unit },
-            currentSort = { sortType },
-            onSortPicked = { index ->
-                sortType = index
-                searchNow(lastKeyword)
-            },
-            onGroupClick = { group -> createNewOnDay(group) }
-        )
-        adapter.listTitle = ""
-        adapter.renderer.showDate = true
-        binding.mainList.layoutManager = LinearLayoutManager(this)
-        binding.mainList.adapter = adapter
-        // 原版 SearchActivity.java:244 setHasFixedSize(true)；只关变更动画，保留增删动画
-        binding.mainList.setHasFixedSize(true)
-        (binding.mainList.itemAnimator as? androidx.recyclerview.widget.SimpleItemAnimator)
-            ?.supportsChangeAnimations = false
-        binding.emptyView.setText(R.string.search_empty_tip)
-        binding.emptyView.visibility = View.GONE
-        // 原版 SearchActivity.java:262 清空历史
-        binding.tvClearHistory.setOnClickListener { clearHistory() }
-    }
-
-    /** 批量操作条（原版 SearchActivity.java:263-265 mBatchUiHelper）；进入批量模式后隐藏搜索历史。 */
-    private fun setupBatchBars() {
-        batchBars = DetailBatchBars(
-            this,
-            binding.layoutEdit,
-            adapter,
-            binding.mainList,
-            { loadedDetails },
-            { bookId },
-            { searchNow(lastKeyword) },
-            onChrome = { if (it) hideInput() }
-        )
-        batchBars.setup()
-    }
-
-    /** 条目点击：进入编辑页（原版 DetailCreateStarter）。 */
-    protected open fun openDetail(detail: DetailEntity) {
-        com.oentap.ledger.detail.DetailOpen.open(this, detail)
-    }
-
-    /** 原版 j0.java:80-94：点日分组标题按该日新建一笔。 */
-    private fun createNewOnDay(group: DetailGroup) {
-        if (batchBars.selectionMode || DetailGrouping.isSortByAmount(sortType)) return
-        val first = group.items.firstOrNull() ?: return
-        val source = java.util.Calendar.getInstance().apply { timeInMillis = first.time }
-        val target = java.util.Calendar.getInstance()
-        target.set(
-            source.get(java.util.Calendar.YEAR),
-            source.get(java.util.Calendar.MONTH),
-            source.get(java.util.Calendar.DAY_OF_MONTH)
-        )
-        DetailCreateActivity.startAt(this, target.timeInMillis)
-    }
-
-    // ---------------- 搜索历史 ----------------
-
-    /**
-     * 原版 SearchActivity.java:84-99：把历史搜索词填成 Chip（点击回填、长按删除）。
-     *
-     * 原版用 Room 的 search_history 表（SearchHistoryEntity）；这里用 SharedPreferences 持久化，
-     * 界面行为一致，避免为搜索历史改动数据库版本。
-     */
-    private fun loadHistory() {
-        if (::batchBars.isInitialized) batchBars.exit()
-        loadedDetails = emptyList()
-        binding.groupHistory.removeAllViews()
-        if (historyList().isEmpty()) {
-            showTip()
-            return
-        }
-        historyList().forEach { text ->
-            val chip = Chip(this)
-            chip.text = text
-            chip.setOnClickListener {
-                binding.edt.setText(text)
-                binding.edt.setSelection(text.length)
-                searchNow(text)
-            }
-            chip.setOnLongClickListener {
-                removeHistory(text)
-                true
-            }
-            binding.groupHistory.addView(chip)
-        }
-        binding.layout.visibility = View.GONE
-        binding.tvTip.visibility = View.GONE
-        binding.layoutHistory.visibility = View.VISIBLE
-    }
-
-    private fun historyList(): List<String> {
-        val raw = historyPrefs().getString(KEY_HISTORY, "").orEmpty()
-        if (raw.isEmpty()) return emptyList()
-        return raw.split("\n").filter { it.isNotBlank() }
-    }
-
-    /** 原版 SearchViewModel.addHistory：去重后插到最前。 */
-    private fun addHistory(keyword: String) {
-        val text = keyword.trim()
-        if (text.isEmpty()) return
-        val list = historyList().toMutableList()
-        list.remove(text)
-        list.add(0, text)
-        while (list.size > HISTORY_MAX) list.removeAt(list.size - 1)
-        historyPrefs().edit().putString(KEY_HISTORY, list.joinToString("\n")).apply()
-    }
-
-    private fun removeHistory(text: String) {
-        val list = historyList().toMutableList()
-        list.remove(text)
-        historyPrefs().edit().putString(KEY_HISTORY, list.joinToString("\n")).apply()
-        loadHistory()
-    }
-
-    /** 原版 SearchViewModel.clearHistory。 */
-    private fun clearHistory() {
-        historyPrefs().edit().remove(KEY_HISTORY).apply()
-        loadHistory()
-    }
-
-    private fun historyPrefs() = getSharedPreferences("search_history", Context.MODE_PRIVATE)
-
-    // ---------------- 搜索 ----------------
-
-    private fun scheduleSearch(keyword: String) {
-        searchJob?.cancel()
-        val kw = keyword.trim()
-        if (kw.isEmpty()) {
-            lastKeyword = ""
-            // 关键字清空后如果还有筛选条件，仍按条件展示结果（原版 loadData 不看关键字）
-            if (filter?.isEmpty == false) {
-                searchNow("")
-            } else {
-                loadHistory()
-            }
-            return
-        }
-        // 原版 SearchActivity.java:234 的 TextWatcher 直接 setKeyWord()+loadData()，无防抖延时
-        searchNow(kw)
-    }
-
-    private fun searchNow(keyword: String, onDone: (() -> Unit)? = null) {
-        searchJob?.cancel()
-        val kw = keyword.trim()
-        lastKeyword = kw
-        val filterModel = filter
-        val hasFilter = filterModel?.isEmpty == false
-        if (kw.isEmpty() && !hasFilter) {
-            loadHistory()
-            onDone?.invoke()
-            return
-        }
-        searchJob = lifecycleScope.launch {
-            val db = AppDatabase.get(this@SearchActivity)
-            val all = if (kw.isEmpty()) {
-                db.detailDao().listRange(bookId, 0L, Long.MAX_VALUE)
-            } else {
-                db.detailDao().search(bookId, "%" + kw + "%")
-            }
-            var list = DetailVisibility.filter(all, settings.hideSystemType)
-            if (filterModel != null && hasFilter) {
-                // 原版 detail/search/vm/SearchViewModel.java:267-280：起止日期非空时按
-                // DetailEntity_.time 加条件（只设起 → >=，只设止 → <=，都设 → 闭区间）。
-                if (filterModel.dateStart > 0L) {
-                    val start = com.oentap.ledger.core.util.DateUtils.dayStart(filterModel.dateStart)
-                    list = list.filter { it.time >= start }
-                }
-                if (filterModel.dateEnd > 0L) {
-                    val end = com.oentap.ledger.core.util.DateUtils.dayStart(filterModel.dateEnd) + 24 * 60 * 60 * 1000L
-                    list = list.filter { it.time < end }
-                }
-                list = list.filter { filterModel.matches(it) }
-            }
-            val groups = DetailGrouping.build(list, sortType)
-            // 原版 SearchActivity.java:282-291：优惠模式下左卡显示「优惠」合计
-            val stats = DetailGrouping.stats(
-                list,
-                false,
-                1,
-                sortText(list),
-                preferentialMode = filterModel?.preferential == true
-            )
-            adapter.renderer.accountNames = db.accountDao().all().associate { it.id to it.name }
-            adapter.renderer.subCategoryIcons = db.subCategoryDao().all().associate { it.id to it.icon }
-            loadedDetails = list
-            adapter.submit(groups, stats)
-
-            binding.layout.visibility = View.VISIBLE
-            binding.tvTip.visibility = View.GONE
-            binding.layoutHistory.visibility = View.GONE
-            val empty = list.isEmpty()
-            binding.mainList.visibility = if (empty) View.GONE else View.VISIBLE
-            binding.emptyView.visibility = if (empty) View.VISIBLE else View.GONE
-            batchBars.update()
-            onDone?.invoke()
-        }
-    }
-
-    private fun showTip() {
-        adapter.clear()
-        binding.layout.visibility = View.GONE
-        binding.layoutHistory.visibility = View.GONE
-        binding.tvTip.visibility = View.VISIBLE
-        binding.emptyView.visibility = View.GONE
-    }
-
-    /**
-     * 原版 SearchViewModel.getSortText：mSum 存在时用 detail_sort_amount_search
-     * （合计 %s · 共%d笔 按%s），mSum 是所有结果的绝对金额之和。
-     */
-    private fun sortText(list: List<DetailEntity>): String {
-        val labels = resources.getStringArray(R.array.detail_list_sort)
-        val label = labels.getOrElse(sortType) { labels.firstOrNull().orEmpty() }
-        val sum = list.sumOf { kotlin.math.abs(DetailGrouping.sumAmount(it)) }
-        return getString(R.string.detail_sort_amount_search, AmountUtils.grouped(sum), list.size, label)
-    }
-
-    // ---------------- 返回键 ----------------
 
     override fun onRestart() {
         super.onRestart()
-        if (batchBars.selectionMode) searchNow(lastKeyword)
+        // 编辑、删除或补记之后回到原来的结果位置。
+        search(resetPosition = false)
     }
 
-    /** 原版 SearchActivity.java:128-137：返回时记录搜索词。 */
+    private fun setupSearchBar(autoFocus: Boolean) {
+        topActions = {
+            val active = filter != null
+            GlassIconButton(onClick = ::openFilter) {
+                Icon(painterResource(if (active) R.drawable.ot_filter_active else R.drawable.ot_filter),
+                    getString(R.string.search_filter), Modifier.size(24.dp),
+                    tint = if (active) colorResource(R.color.md_theme_primary) else MiuixTheme.colorScheme.onSurface)
+            }
+        }
+        binding.queryBar.ledgerContent {
+            Column {
+                SearchField("金额、类别、标签、商家或备注", query, autoFocus, ::setKeyword, ::recordKeyword)
+                filter?.let { current ->
+                    var names by remember { mutableStateOf<Map<Int, Map<Long, String>>>(emptyMap()) }
+                    LaunchedEffect(Unit) { names = loadFilterNames() }
+                    val label = remember(current, names, dates) { searchFilterSummary(current, names, dates) }
+                    ActiveFilter(label, ::openFilter) { applyFilter(null) }
+                }
+            }
+        }
+        binding.layoutHistory.ledgerContent {
+            SearchLanding(dates, history, onDate = { date ->
+                applyFilter(DetailFilter(dateStart = date.start, dateEnd = date.end))
+            }, onPick = { keyword ->
+                hideInput()
+                setKeyword(keyword)
+                recordKeyword()
+            }, onRemove = { updateHistory(history - it) }, onClear = { updateHistory(emptyList()) })
+        }
+    }
+
+    private fun openFilter() {
+        hideInput()
+        filterLauncher.launch(SearchFilterActivity.create(this, filter))
+    }
+
+    private fun applyFilter(next: DetailFilter?) {
+        hideInput()
+        filter = next?.takeUnless { it.isEmpty }
+        search()
+    }
+
+    private fun setupList() {
+        adapter = DetailListAdapter(onItemClick = ::openDetail, onItemLongClick = { detail ->
+            hideInput()
+            DetailActions.show(this, detail, onBatch = { batchBars.enter(detail) }) { search(resetPosition = false) }
+        }, onGroupClick = ::createNewOnDay).apply {
+            showStats = false
+            showSortRow = false
+            renderer.showDate = true
+        }
+        val header = SearchHeader {
+            SearchSummary(stats, sortType) { index ->
+                sortType = index
+                search()
+            }
+        }
+        binding.mainList.layoutManager = LinearLayoutManager(this)
+        binding.mainList.adapter = ConcatAdapter(header, adapter)
+        binding.mainList.itemAnimator = null
+        binding.mainList.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
+                if (newState == RecyclerView.SCROLL_STATE_DRAGGING) hideInput()
+            }
+        })
+        batchBars = DetailBatchBars(this, binding.layoutEdit, adapter, binding.mainList,
+            { loadedDetails }, { bookId }, { search(resetPosition = false) }, onChrome = { if (it) hideInput() })
+        batchBars.setup()
+    }
+
+    protected open fun openDetail(detail: DetailEntity) {
+        hideInput()
+        recordKeyword()
+        DetailOpen.open(this, detail)
+    }
+
+    private fun createNewOnDay(group: DetailGroup) {
+        if (batchBars.selectionMode || DetailGrouping.isSortByAmount(sortType)) return
+        val source = Calendar.getInstance().apply { timeInMillis = group.dayStart }
+        val target = Calendar.getInstance()
+        target.set(source.get(Calendar.YEAR), source.get(Calendar.MONTH), source.get(Calendar.DAY_OF_MONTH))
+        DetailCreateActivity.startAt(this, target.timeInMillis)
+    }
+
+    private fun setKeyword(value: String) {
+        query = value
+        search()
+    }
+
+    private fun recordKeyword() {
+        val keyword = query.trim()
+        if (keyword.isNotEmpty()) updateHistory((listOf(keyword) + (history - keyword)).take(HISTORY_MAX))
+    }
+
+    private fun updateHistory(items: List<String>) {
+        history = items
+        historyPrefs.edit().putString(KEY_HISTORY, items.joinToString("\n")).apply()
+    }
+
+    private fun search(resetPosition: Boolean = true) {
+        searchJob?.cancel()
+        val keyword = query.trim()
+        val criteria = filter
+        val showHistory = keyword.isEmpty() && criteria == null && pendingSelection == null
+        binding.layoutHistory.isVisible = showHistory
+        if (showHistory) {
+            batchBars.exit()
+            loadedDetails = emptyList()
+            adapter.clear()
+            binding.mainList.isVisible = false
+            binding.emptyView.isVisible = false
+            return
+        }
+        val sort = sortType
+        searchJob = lifecycleScope.launch {
+            val books = criteria?.bookIds?.takeIf { it.isNotEmpty() }?.toList()
+                ?: listOf(ExtraDb.bookId(this@SearchActivity, db))
+            val start = criteria?.dateStart?.takeIf { it > 0L }?.let(DateUtils::dayStart) ?: 0L
+            val end = criteria?.dateEnd?.takeIf { it > 0L }?.let { day ->
+                Calendar.getInstance().apply {
+                    timeInMillis = DateUtils.dayStart(day)
+                    add(Calendar.DAY_OF_MONTH, 1)
+                }.timeInMillis
+            } ?: Long.MAX_VALUE
+            val matches = if (keyword.isEmpty()) {
+                db.detailDao().listRangeBooks(books, start, end)
+            } else {
+                // SQLite 将实数转成文本时会去掉末尾的零，同时匹配界面显示的两位小数金额。
+                val amount = keyword.replace(",", "").toDoubleOrNull()?.takeIf { it.isFinite() }
+                db.detailDao().search(books, "%$keyword%", amount, start, end)
+            }
+            val hideSystem = settings.hideSystemType
+            val hideAmount = settings.hideAmount
+            val (rows, groups, summary) = withContext(Dispatchers.Default) {
+                val visible = DetailVisibility.filter(matches, hideSystem)
+                val rows = criteria?.filter(visible) ?: visible
+                val total = if (hideAmount) DetailFormat.HIDE_TEXT else
+                    AmountUtils.grouped(rows.sumOf { abs(DetailGrouping.sumAmount(it)) })
+                val stats = DetailGrouping.stats(rows, false, 1, "合计 $total", preferentialMode = criteria?.preferential == true)
+                Triple(rows, DetailGrouping.build(rows, sort), stats)
+            }
+            val accounts = db.accountDao().all().associate { it.id to it.name }
+            val icons = db.subCategoryDao().all().associate { it.id to it.icon }
+            bookId = books.first()
+            loadedDetails = rows
+            stats = summary
+            adapter.renderer.accountNames = accounts
+            adapter.renderer.subCategoryIcons = icons
+            adapter.submit(groups, summary)
+            binding.mainList.isVisible = rows.isNotEmpty()
+            binding.emptyView.isVisible = rows.isEmpty()
+            if (resetPosition) binding.mainList.scrollToPosition(0)
+            pendingSelection?.let { ids ->
+                pendingSelection = null
+                val selected = ids.toSet()
+                val found = rows.filter { it.id in selected }
+                if (ids.isEmpty() || found.isNotEmpty()) {
+                    batchBars.enter()
+                    adapter.select(found)
+                }
+            }
+            batchBars.update()
+        }
+    }
+
     override fun onBackPressedCompat(): Boolean {
-        // 原版批量模式返回键先退出批量
-        if (::batchBars.isInitialized && batchBars.selectionMode) {
+        if (batchBars.selectionMode) {
             batchBars.exit()
             return true
         }
-        addHistory(binding.edt.text.toString())
-        return super.onBackPressedCompat()
-    }
-
-    // ---------------- 输入法 ----------------
-
-    private fun focusInput() {
-        binding.edt.requestFocus()
-        binding.edt.post {
-            val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-            imm?.showSoftInput(binding.edt, InputMethodManager.SHOW_IMPLICIT)
-        }
+        recordKeyword()
+        return false
     }
 
     private fun hideInput() {
-        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-        imm?.hideSoftInputFromWindow(binding.edt.windowToken, 0)
-    }
-
-    private fun toast(message: String) {
-        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+        binding.queryBar.clearFocus()
+        WindowCompat.getInsetsController(window, binding.root).hide(WindowInsetsCompat.Type.ime())
     }
 
     companion object {
-        /** 高级筛选请求码（原版 startActivityForResult(..., 0)）。 */
-        private const val REQUEST_FILTER = 0
-
+        private const val STATE_QUERY = "query"
+        private const val STATE_SORT = "sort"
+        private const val STATE_SELECTION = "selection"
         private const val KEY_HISTORY = "items"
         private const val HISTORY_MAX = 20
 

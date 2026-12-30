@@ -176,6 +176,11 @@ interface DetailDao {
     )
     suspend fun recentRemarks(): List<String>
 
-    @Query("SELECT * FROM detail WHERE bookId = :bookId AND isDelete = 0 AND (remark LIKE :kw OR typeName LIKE :kw OR itemTypeName LIKE :kw OR shopName LIKE :kw OR amount LIKE :kw OR tagName LIKE :kw) ORDER BY time DESC LIMIT 500")
-    suspend fun search(bookId: Long, kw: String): List<DetailEntity>
+    @Query("""
+        SELECT * FROM detail WHERE bookId IN (:bookIds) AND isDelete = 0 AND time >= :start AND time < :end
+        AND (remark LIKE :kw OR typeName LIKE :kw OR itemTypeName LIKE :kw
+             OR shopName LIKE :kw OR amount LIKE :kw OR amount = :exactAmount OR tagName LIKE :kw)
+        ORDER BY time DESC, id DESC LIMIT 500
+    """)
+    suspend fun search(bookIds: List<Long>, kw: String, exactAmount: Double?, start: Long, end: Long): List<DetailEntity>
 }

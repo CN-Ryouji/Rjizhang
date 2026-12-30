@@ -36,8 +36,8 @@ abstract class ManageActivity : GlassPage() {
     protected var batchMode by mutableStateOf(false)
     protected open val pageActions: List<Pair<String, () -> Unit>> get() = emptyList()
     protected open val searchable: Boolean get() = true
-    private var searching by mutableStateOf(false)
-    private var query by mutableStateOf("")
+    protected var searching by mutableStateOf(false)
+    protected var query by mutableStateOf("")
     protected val keyword: String get() = query.trim()
 
     protected open fun applyFilter() = Unit

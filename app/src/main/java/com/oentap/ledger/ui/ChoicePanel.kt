@@ -6,7 +6,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -182,17 +187,29 @@ internal fun Context.chooseMany(title: CharSequence, options: List<CharSequence>
 }
 
 @Composable
-internal fun PickerSearch(title: String, query: String, fieldModifier: Modifier = Modifier, update: (String) -> Unit) {
+internal fun PickerSearch(
+    title: String,
+    query: String,
+    fieldModifier: Modifier = Modifier,
+    onSearch: (() -> Unit)? = null,
+    update: (String) -> Unit
+) {
     val colors = MiuixTheme.colorScheme
     Row(Modifier.fillMaxWidth().padding(bottom = 10.dp).background(colors.surfaceContainer, CircleShape)
         .padding(horizontal = 15.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(9.dp)) {
         Icon(painterResource(R.drawable.ot_search), null, Modifier.size(19.dp), tint = colors.onSurfaceVariantSummary)
         BasicTextField(value = query, onValueChange = update, singleLine = true,
+            keyboardOptions = if (onSearch == null) KeyboardOptions.Default else
+                KeyboardOptions(imeAction = ImeAction.Search, autoCorrectEnabled = false),
+            keyboardActions = if (onSearch == null) KeyboardActions.Default else
+                KeyboardActions(onSearch = { onSearch() }),
             textStyle = TextStyle(fontSize = 16.sp, color = colors.onSurface), cursorBrush = SolidColor(colors.primary),
             modifier = fieldModifier.weight(1f).padding(vertical = 13.dp), decorationBox = { field ->
                 Box {
-                    if (query.isEmpty()) Text("搜索$title", color = colors.onSurfaceVariantSummary, fontSize = 15.sp)
+                    if (query.isEmpty()) BasicText("搜索$title", maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        style = TextStyle(color = colors.onSurfaceVariantSummary),
+                        autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = 15.sp))
                     field()
                 }
             })

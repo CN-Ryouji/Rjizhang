@@ -113,7 +113,9 @@ data class DetailFilter(
         if (amountMax >= 0.0 && detail.amount > amountMax) return false
 
         typeIds?.takeIf { it.isNotEmpty() }?.let { ids ->
-            if (ids.none { it == detail.typeId || it == detail.itemTypeId }) return false
+            // 筛选页选中一组时传回全部子类 ID。两张分类表独立编号，不能同时匹配一级和二级 ID。
+            val selectedType = if (detail.itemTypeId > 0L) detail.itemTypeId else detail.typeId
+            if (selectedType !in ids) return false
         }
         categoryIds?.takeIf { it.isNotEmpty() }?.let { ids ->
             if (detail.typeId !in ids) return false

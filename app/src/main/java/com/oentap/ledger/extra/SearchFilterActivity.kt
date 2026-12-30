@@ -1,636 +1,340 @@
 package com.oentap.ledger.extra
 
-import com.oentap.ledger.ui.chooseOne
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.view.LayoutInflater
-import android.view.View
-import android.view.ViewGroup
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
 import com.oentap.ledger.R
 import com.oentap.ledger.budget.BudgetPeriod
 import com.oentap.ledger.core.Settings
-import com.oentap.ledger.core.base.GlassViewActivity
 import com.oentap.ledger.core.util.AmountUtils
 import com.oentap.ledger.core.util.DateUtils
-import com.oentap.ledger.core.widget.WidgetUtils
 import com.oentap.ledger.data.AppDatabase
 import com.oentap.ledger.data.entity.DetailEntity
-import com.oentap.ledger.databinding.MainSearchFilterActivityBinding
-import com.oentap.ledger.databinding.SearchCommonFilterItemBinding
+import com.oentap.ledger.extra.SearchFilterSelectActivity as Selector
+import com.oentap.ledger.ui.DatePanel
+import com.oentap.ledger.ui.DatePart
+import com.oentap.ledger.ui.FormButtons
+import com.oentap.ledger.ui.GlassPage
+import com.oentap.ledger.ui.NumberInputPanel
+import com.oentap.ledger.ui.chooseOne
+import com.oentap.ledger.ui.showLedgerPicker
 import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Date
 import java.util.Locale
 
-/**
- * 高级筛选（原版 detail/search/SearchFilterActivity，布局 main_search_filter_activity.xml）。
- *
- * 入口：明细列表 / 日历 / 报表 / 应收应付 / 对账页的「筛选」按钮。
- * 出参（RESULT_OK）：RESULT_FILTER（DetailFilter 的 JSON），调用方用 DetailFilter.fromJson 还原后，
- * 按条件自行过滤明细（也可直接用 DetailFilter.filter(list)）。
- *
- * 与原版一致的行为：
- * - 快捷日期芯片（今天/本周/本月/本年/近 7~365 天/全部）；
- * - 起止日期、金额区间、类别/账户/标签/角色/商家/币种/账本/来源/报销/预算/收付状态等维度；
- * - 其它芯片：有图片 / 有退款 / 有优惠 / 不计入收支 / 待报销 / 已报销；
- * - 「重置」清空全部条件；菜单「存为常用」把当前条件存成方案（底部横向列表可点用/长按删）。
- *
- * 三个此前「有 UI 无实现」的维度已落地（0.0.69）：对账状态按 refundAccountId == -100 判定，
- * 地理位置 / 关联按「有 / 无」过滤（明细只存 locationId / linkId，没有可搜索的文本）。
- */
-class SearchFilterActivity : GlassViewActivity() {
+/** 日期筛选以首、末两天的本地零点表示，起止日期都包含在内。 */
+internal data class QuickDate(val label: Int, val start: Long, val end: Long)
 
-    private lateinit var binding: MainSearchFilterActivityBinding
-    private lateinit var commonAdapter: CommonFilterAdapter
+internal fun datePresets(today: Long, settings: Settings): List<QuickDate> {
+    fun shiftDay(time: Long, count: Int) = Calendar.getInstance().apply {
+        timeInMillis = time
+        add(Calendar.DAY_OF_MONTH, count)
+    }.timeInMillis
+    val calendar = Calendar.getInstance().apply { timeInMillis = today }
+    val year = calendar.get(Calendar.YEAR)
+    val week = BudgetPeriod.startOfWeek(today, settings.weekStartDay)
+    val month = DateUtils.monthRange(year, calendar.get(Calendar.MONTH), settings.monthStartDay)
+    val yearStart = DateUtils.monthRange(year, Calendar.JANUARY, 1).first
+    val yearEnd = DateUtils.monthRange(year, Calendar.DECEMBER, 1).second
+    return listOf(
+        QuickDate(R.string.detail_type_all, 0L, 0L),
+        QuickDate(R.string.date_picker_date_1, today, today),
+        QuickDate(R.string.date_picker_date_week, week, shiftDay(week, 6)),
+        QuickDate(R.string.date_picker_date_month, month.first, shiftDay(month.second, -1)),
+        QuickDate(R.string.date_picker_date_year, yearStart, shiftDay(yearEnd, -1)),
+        QuickDate(R.string.date_picker_date_7, shiftDay(today, -6), today),
+        QuickDate(R.string.date_picker_date_30, shiftDay(today, -29), today),
+        QuickDate(R.string.date_picker_date_90, shiftDay(today, -89), today),
+        QuickDate(R.string.date_picker_date_180, shiftDay(today, -179), today),
+        QuickDate(R.string.date_picker_date_365, shiftDay(today, -364), today)
+    )
+}
 
-    private var filter = DetailFilter()
-    private var from: Int = FROM_SEARCH
-    private var detailTypeMode: Int = 0
-
-    private val prefs by lazy { ExtraPrefs(this) }
+/** 搜索、日历、报表、报销及应收应付共用筛选页，回传原有的 DetailFilter JSON。 */
+class SearchFilterActivity : GlassPage() {
     private val settings by lazy { Settings.get(this) }
+    private val prefs by lazy { ExtraPrefs(this) }
+    private val from by lazy { intent.getIntExtra(EXTRA_FROM, FROM_SEARCH) }
+    private val detailTypeMode by lazy { intent.getIntExtra(EXTRA_MODE, 0) }
+    private val initial by lazy { DetailFilter.fromJson(intent.getStringExtra(EXTRA_FILTER)) }
+    private var filter by mutableStateOf(DetailFilter())
+    private var savedFilters by mutableStateOf<List<SavedFilter>>(emptyList())
+    private var names by mutableStateOf<Map<Int, Map<Long, String>>>(emptyMap())
+    private var today by mutableLongStateOf(0L)
+    private var preset by mutableIntStateOf(0)
+    private val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
 
-    private var savedFilters = mutableListOf<SavedFilter>()
-
-    private var typeNames: Map<Long, String> = emptyMap()
-    private var accountNames: Map<Long, String> = emptyMap()
-    private var tagNames: Map<Long, String> = emptyMap()
-    private var memberNames: Map<Long, String> = emptyMap()
-    private var shopNames: Map<Long, String> = emptyMap()
-    private var bookNames: Map<Long, String> = emptyMap()
-    private var currencyNames: Map<Long, String> = emptyMap()
-
-    override fun initContentView() {
-        binding = MainSearchFilterActivityBinding.inflate(layoutInflater)
-        setContentView(binding.root)
-    }
-
-    override fun initView(savedInstanceState: Bundle?) {
-        from = intent.getIntExtra(EXTRA_FROM, FROM_SEARCH)
-        detailTypeMode = intent.getIntExtra(EXTRA_MODE, 0)
-        filter = DetailFilter.fromJson(intent.getStringExtra(EXTRA_FILTER)) ?: DetailFilter()
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        filter = DetailFilter.fromJson(savedInstanceState?.getString(STATE_FILTER)) ?: initial ?: DetailFilter()
+        preset = savedInstanceState?.getInt(STATE_PRESET) ?: 0
         savedFilters = SavedFilter.listFromJson(prefs.commonFilters)
-
-        pageTitle = getString(R.string.search_filter)
-        topActions = {
-            PageAction(R.drawable.ot_template, getString(R.string.detail_filter_save_common), ::saveCommonFilter)
-        }
-
-        bindClicks()
-        setupCommonList()
-        applyTabVisibility()
-        updateView()
-        loadNames()
+        lifecycleScope.launch { names = loadFilterNames() }
     }
 
-    // ---------------- 点击绑定 ----------------
+    override fun onResume() {
+        super.onResume()
+        today = DateUtils.dayStart(System.currentTimeMillis())
+    }
 
-    private fun bindClicks() {
-        binding.tvAmountStart.setOnClickListener { pickAmount(true) }
-        binding.tvAmountEnd.setOnClickListener { pickAmount(false) }
-        binding.tvDateStart.setOnClickListener { pickDate(true) }
-        binding.tvDateEnd.setOnClickListener { pickDate(false) }
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString(STATE_FILTER, DetailFilter.toJson(filter))
+        outState.putInt(STATE_PRESET, preset)
+        super.onSaveInstanceState(outState)
+    }
 
-        binding.tvAll.setOnClickListener { clearDate() }
-        binding.tv1.setOnClickListener { applyRecentDays(0) }
-        binding.tv7.setOnClickListener { applyRecentDays(7) }
-        binding.tv30.setOnClickListener { applyRecentDays(30) }
-        binding.tv90.setOnClickListener { applyRecentDays(90) }
-        binding.tv180.setOnClickListener { applyRecentDays(180) }
-        binding.tv365.setOnClickListener { applyRecentDays(365) }
-        binding.tvWeek.setOnClickListener { applyWeek() }
-        binding.tvMonth.setOnClickListener { applyMonth() }
-        binding.tvYear.setOnClickListener { applyYear() }
-
-        binding.tvBook.setOnClickListener {
-            pickIds(SearchFilterSelectActivity.KIND_BOOK, filter.bookIds, REQUEST_BOOK)
-        }
-        binding.tvType.setOnClickListener {
-            pickIds(SearchFilterSelectActivity.KIND_TYPE, filter.typeIds, REQUEST_TYPE)
-        }
-        binding.tvAccount.setOnClickListener {
-            pickIds(SearchFilterSelectActivity.KIND_ACCOUNT, filter.accountIds, REQUEST_ACCOUNT)
-        }
-        binding.tvTag.setOnClickListener {
-            pickIds(SearchFilterSelectActivity.KIND_TAG, filter.tagIds, REQUEST_TAG)
-        }
-        binding.tvMember.setOnClickListener {
-            pickIds(SearchFilterSelectActivity.KIND_MEMBER, filter.memberIds, REQUEST_MEMBER)
-        }
-        binding.tvShop.setOnClickListener {
-            pickIds(SearchFilterSelectActivity.KIND_SHOP, filter.shopIds, REQUEST_SHOP)
-        }
-        binding.tvCurrency.setOnClickListener {
-            pickIds(
-                SearchFilterSelectActivity.KIND_CURRENCY,
-                filter.currencyIds?.toLongArrayOrNull(),
-                REQUEST_CURRENCY
-            )
-        }
-        binding.tvFrom.setOnClickListener {
-            pickIds(
-                SearchFilterSelectActivity.KIND_FROM,
-                filter.froms?.toLongArrayOrNull(),
-                REQUEST_FROM
-            )
-        }
-        binding.tvBx.setOnClickListener {
-            pickIds(SearchFilterSelectActivity.KIND_BX, filter.bx?.toLongArrayOrNull(), REQUEST_BX)
-        }
-        binding.tvBudget.setOnClickListener {
-            pickIds(
-                SearchFilterSelectActivity.KIND_BUDGET,
-                filter.budgetFlags?.toLongArrayOrNull(),
-                REQUEST_BUDGET
-            )
-        }
-        binding.tvPre.setOnClickListener {
-            pickIds(
-                SearchFilterSelectActivity.KIND_PRE,
-                filter.preFlags?.toLongArrayOrNull(),
-                REQUEST_PRE
-            )
-        }
-        binding.tvCheck.setOnClickListener {
-            pickIds(
-                SearchFilterSelectActivity.KIND_CHECK,
-                filter.checkFlags?.toLongArrayOrNull(),
-                REQUEST_CHECK
-            )
-        }
-
-        binding.tvRemark.setOnClickListener {
-            extraInputText(
-                this,
-                getString(R.string.auto_widget_remark),
-                filter.remark,
-                getString(R.string.detail_filter_remark_hint)
-            ) { text ->
-                filter.remark = text
-                updateView()
+    @Composable
+    override fun Content() {
+        // 从已有条件重置后，返回键也要把清空结果交还给调用方。
+        BackHandler(enabled = initial?.isEmpty == false || !filter.isEmpty, onBack = ::submit)
+        val group = Modifier.padding(horizontal = 12.dp).padding(bottom = 6.dp)
+        val showDate = from != FROM_CHART && from != FROM_CALENDAR
+        val showStatus = from != FROM_ACCOUNT && from != FROM_BX && from != FROM_PRE_INCOME
+        Page(getString(R.string.search_filter), actions = {
+            GlassIconButton(onClick = ::saveCommonFilter) {
+                Icon(painterResource(R.drawable.ot_template), getString(R.string.detail_filter_save_common),
+                    Modifier.size(24.dp), tint = MiuixTheme.colorScheme.onSurface)
+            }
+        }, bottomBar = {
+            FormButtons(getString(R.string.action_confirm), secondaryButton = {
+                TextButton(getString(R.string.batch_rollback), modifier = Modifier.weight(1f),
+                    enabled = !filter.isEmpty, onClick = {
+                        preset = 0
+                        filter = DetailFilter()
+                    })
+            }, save = ::submit)
+        }) {
+            if (savedFilters.isNotEmpty()) item {
+                SmallTitle("常用方案")
+                SavedFilterRow(savedFilters, filter, onSelect = {
+                    preset = 0
+                    filter = it.filter.copy()
+                }, onDelete = ::confirmDelete)
+            }
+            if (showDate) item {
+                SmallTitle(getString(R.string.detail_filter_date))
+                Card(group) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        QuickDates()
+                        FilterRange(R.string.date_picker_date_start, R.string.date_picker_date_end,
+                            dateText(filter.dateStart), dateText(filter.dateEnd), ::pickDate)
+                    }
+                }
+            }
+            item {
+                SmallTitle(getString(R.string.detail_filter_amount))
+                Card(group) {
+                    Box(Modifier.padding(12.dp)) {
+                        FilterRange(R.string.detail_filter_min_amount, R.string.detail_filter_max_amount,
+                            amountText(filter.amountMin), amountText(filter.amountMax), ::pickAmount)
+                    }
+                }
+            }
+            item {
+                SmallTitle("明细条件")
+                Card(group) {
+                    Box(Modifier.padding(12.dp)) { OtherConditions() }
+                    if (showStatus && !settings.showBook) Dimension(R.string.book, Selector.KIND_BOOK, filter.bookIds)
+                    Dimension(R.string.detail_filter_type, Selector.KIND_TYPE, filter.typeIds)
+                    if (from != FROM_ACCOUNT) Dimension(R.string.detail_filter_account, Selector.KIND_ACCOUNT, filter.accountIds)
+                    if (settings.showTag) Dimension(R.string.detail_filter_tag, Selector.KIND_TAG, filter.tagIds)
+                    if (settings.showMember) Dimension(R.string.detail_filter_member, Selector.KIND_MEMBER, filter.memberIds)
+                    if (settings.showShop) Dimension(R.string.detail_shop_title, Selector.KIND_SHOP, filter.shopIds)
+                    if (settings.showCurrency) Dimension(R.string.detail_filter_currency, Selector.KIND_CURRENCY,
+                        filter.currencyIds.toLongArrayOrNull())
+                    FilterOption(R.string.auto_widget_remark, filter.remark) {
+                        extraInputText(this@SearchFilterActivity, getString(R.string.auto_widget_remark), filter.remark,
+                            getString(R.string.detail_filter_remark_hint)) { filter = filter.copy(remark = it) }
+                    }
+                    Presence(R.string.detail_filter_location, filter.address) { filter = filter.copy(address = it) }
+                    Presence(R.string.detail_link_name, filter.link) { filter = filter.copy(link = it) }
+                }
+            }
+            item {
+                SmallTitle("来源与状态")
+                Card(group.padding(bottom = 8.dp)) {
+                    Dimension(R.string.detail_filter_from, Selector.KIND_FROM, filter.froms.toLongArrayOrNull())
+                    if (from != FROM_BX && from != FROM_PRE_INCOME && from != FROM_CHART) {
+                        Dimension(R.string.detail_filter_bx, Selector.KIND_BX, filter.bx.toLongArrayOrNull())
+                    }
+                    if (settings.showBudget) Dimension(R.string.budget_label, Selector.KIND_BUDGET,
+                        filter.budgetFlags.toLongArrayOrNull())
+                    if (showStatus) {
+                        Dimension(R.string.account_reconciliation_state, Selector.KIND_CHECK, filter.checkFlags.toLongArrayOrNull())
+                        Dimension(R.string.pre_state, Selector.KIND_PRE, filter.preFlags.toLongArrayOrNull())
+                    }
+                }
             }
         }
-        // 地理位置 / 关联：明细只存 locationId / linkId，没有可搜索的文本，
-        // 因此这里改成「有 / 无」两选（原版按地址文本模糊匹配，本工程无该文本）
-        binding.tvAddress.setOnClickListener {
-            pickHasNone(
-                getString(R.string.detail_filter_location),
-                filter.address
-            ) { value ->
-                filter.address = value
-                updateView()
+    }
+
+    @Composable
+    private fun OtherConditions() {
+        val options = buildList {
+            add(FilterChip(R.string.detail_filter_image, filter.image) { filter = filter.copy(image = !filter.image) })
+            if (from != FROM_PRE_INCOME && from != FROM_CHART) {
+                add(FilterChip(R.string.detail_filter_refund, filter.refund) { filter = filter.copy(refund = !filter.refund) })
+            }
+            if (settings.showPreferential && from != FROM_PRE_INCOME) {
+                add(FilterChip(R.string.detail_filter_preferential, filter.preferential) {
+                    filter = filter.copy(preferential = !filter.preferential)
+                })
+            }
+            if (from != FROM_BX && from != FROM_CHART) {
+                add(FilterChip(R.string.detail_not_include_speeding, filter.include) { filter = filter.copy(include = !filter.include) })
+            }
+            if (from == FROM_CHART) {
+                add(bxChip(R.string.bx_wait, DetailEntity.BX_WAIT))
+                add(bxChip(R.string.bx_finish, DetailEntity.BX_FINISH))
             }
         }
-        binding.tvLink.setOnClickListener {
-            pickHasNone(
-                getString(R.string.detail_link_name),
-                filter.link
-            ) { value ->
-                filter.link = value
-                updateView()
+        FilterChips(options)
+    }
+
+    private fun bxChip(label: Int, status: Int): FilterChip {
+        val checked = filter.bx?.contains(status) == true
+        return FilterChip(label, checked) {
+            val values = filter.bx?.toMutableList() ?: mutableListOf()
+            if (checked) values.remove(status) else values.add(status)
+            filter = filter.copy(bx = values.takeIf { it.isNotEmpty() }?.toIntArray())
+        }
+    }
+
+    @Composable
+    private fun Dimension(title: Int, kind: Int, ids: LongArray?) {
+        val labels = names[kind]
+        val summary = if (ids == null) "" else ids.joinToString("、", limit = 3, truncated = "等${ids.size}项") {
+            labels?.get(it) ?: it.toString()
+        }
+        FilterOption(title, summary, getString(R.string.detail_type_all)) {
+            Selector.startForResult(this, kind, ids, detailTypeMode, kind)
+        }
+    }
+
+    @Composable
+    private fun Presence(title: Int, value: String, onPick: (String) -> Unit) {
+        FilterOption(title, value) {
+            val options = listOf("有", "无", "不限")
+            val current = options.indexOf(value.trim()).takeIf { it >= 0 } ?: options.lastIndex
+            chooseOne(getString(title), options, current) { onPick(if (it == options.lastIndex) "" else options[it]) }
+        }
+    }
+
+    @Composable
+    private fun QuickDates() {
+        val dates = remember(today) { datePresets(today, settings) }
+        // 本周最后一天与近 7 天等区间可能相同，优先高亮本次点选的快捷项。
+        val matches = dates.filter { it.start == filter.dateStart && it.end == filter.dateEnd }
+        val active = matches.firstOrNull { it.label == preset } ?: matches.firstOrNull()
+        FilterChips(dates.map { date ->
+            FilterChip(date.label, date == active) {
+                preset = date.label
+                filter = filter.copy(dateStart = date.start, dateEnd = date.end)
+            }
+        }, singleChoice = true)
+    }
+
+    private fun dateText(value: Long): String? = if (value > 0) dateFormat.format(Date(value)) else null
+    private fun amountText(value: Double): String? = if (value >= 0) AmountUtils.plain(value) else null
+
+    private fun pickDate(start: Boolean) {
+        val initial = if (start) filter.dateStart else filter.dateEnd
+        val title = getString(if (start) R.string.date_picker_date_start else R.string.date_picker_date_end)
+        showLedgerPicker { close ->
+            val clear: (() -> Unit)? = if (initial <= 0L) null else ({
+                close()
+                preset = 0
+                filter = if (start) filter.copy(dateStart = 0L) else filter.copy(dateEnd = 0L)
+            })
+            DatePanel(initial, DatePart.DATE, close, clear, title) { date ->
+                close()
+                preset = 0
+                val day = DateUtils.dayStart(date)
+                filter = if (start) {
+                    filter.copy(dateStart = day, dateEnd = if (filter.dateEnd in 1L until day) day else filter.dateEnd)
+                } else {
+                    filter.copy(dateStart = minOf(filter.dateStart, day), dateEnd = day)
+                }
             }
         }
-
-        binding.chipImage.setOnClickListener {
-            filter.image = !filter.image
-            updateView()
-        }
-        binding.chipRefund.setOnClickListener {
-            filter.refund = !filter.refund
-            updateView()
-        }
-        binding.chipPreferential.setOnClickListener {
-            filter.preferential = !filter.preferential
-            updateView()
-        }
-        binding.chipInclude.setOnClickListener {
-            filter.include = !filter.include
-            updateView()
-        }
-        binding.chipBxWait.setOnClickListener { toggleBx(DetailEntity.BX_WAIT) }
-        binding.chipBxFinish.setOnClickListener { toggleBx(DetailEntity.BX_FINISH) }
-
-        binding.btnRollback.setOnClickListener {
-            filter.reset()
-            updateView()
-        }
-        binding.btnSave.setOnClickListener { submit() }
     }
 
-    private fun pickIds(kind: Int, selected: LongArray?, requestCode: Int) {
-        SearchFilterSelectActivity.startForResult(
-            this,
-            kind,
-            selected,
-            detailTypeMode,
-            requestCode
-        )
-    }
-
-    // ---------------- 日期 / 金额 ----------------
-
-    private fun pickDate(isStart: Boolean) {
-        val initial = if (isStart) filter.dateStart else filter.dateEnd
-        extraPickDate(this, initial) { value ->
-            if (isStart) {
-                filter.dateStart = value
-                if (filter.dateEnd in 1L until value) filter.dateEnd = value
-            } else {
-                filter.dateEnd = value
-                if (filter.dateStart in 1L until value) filter.dateStart = value
+    private fun pickAmount(minimum: Boolean) {
+        val initial = if (minimum) filter.amountMin else filter.amountMax
+        val title = getString(if (minimum) R.string.detail_filter_min_amount else R.string.detail_filter_max_amount)
+        showLedgerPicker { close ->
+            NumberInputPanel(title, amountText(initial).orEmpty(), close, hint = "不限", keyboard = KeyboardType.Decimal,
+                error = "请输入有效金额", parse = { input ->
+                    if (input.isEmpty()) -1.0 else input.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 }
+                }) { amount ->
+                filter = if (minimum) filter.copy(amountMin = amount) else filter.copy(amountMax = amount)
             }
-            updateView()
         }
-    }
-
-    private fun pickAmount(isMin: Boolean) {
-        val initial = if (isMin) filter.amountMin else filter.amountMax
-        extraInputAmount(
-            this,
-            getString(R.string.detail_filter_amount),
-            Math.max(0.0, initial),
-            false
-        ) { value ->
-            if (isMin) filter.amountMin = value else filter.amountMax = value
-            updateView()
-        }
-    }
-
-    /** 快捷日期：days = 0 表示今天。 */
-    private fun applyRecentDays(days: Int) {
-        val todayStart = DateUtils.dayStart(System.currentTimeMillis())
-        val start = if (days <= 0) todayStart else todayStart - (days - 1) * DAY
-        filter.dateStart = start
-        filter.dateEnd = todayStart
-        updateView()
-    }
-
-    private fun applyWeek() {
-        val now = DateUtils.dayStart(System.currentTimeMillis())
-        val start = BudgetPeriod.startOfWeek(now, settings.weekStartDay)
-        filter.dateStart = start
-        filter.dateEnd = start + 7 * DAY - DAY
-        updateView()
-    }
-
-    private fun applyMonth() {
-        val cal = Calendar.getInstance()
-        val range = DateUtils.monthRange(
-            cal.get(Calendar.YEAR),
-            cal.get(Calendar.MONTH),
-            settings.monthStartDay
-        )
-        filter.dateStart = range.first
-        filter.dateEnd = range.second - DAY
-        updateView()
-    }
-
-    private fun applyYear() {
-        val cal = Calendar.getInstance()
-        val year = cal.get(Calendar.YEAR)
-        cal.clear()
-        cal.set(year, Calendar.JANUARY, 1, 0, 0, 0)
-        val start = cal.timeInMillis
-        cal.add(Calendar.YEAR, 1)
-        filter.dateStart = start
-        filter.dateEnd = cal.timeInMillis - DAY
-        updateView()
-    }
-
-    private fun clearDate() {
-        filter.dateStart = 0L
-        filter.dateEnd = 0L
-        updateView()
-    }
-
-    // ---------------- 报销芯片 ----------------
-
-    private fun toggleBx(value: Int) {
-        val current = filter.bx?.toMutableList() ?: mutableListOf()
-        if (current.contains(value)) current.remove(value) else current.add(value)
-        filter.bx = if (current.isEmpty()) null else current.toIntArray()
-        updateView()
-    }
-
-    // ---------------- 名称缓存（维度显示文案） ----------------
-
-    private fun loadNames() {
-        lifecycleScope.launch {
-            val db = AppDatabase.get(this@SearchFilterActivity)
-            typeNames = db.subCategoryDao().all().associate { it.id to it.name } +
-                db.categoryDao().all().associate { it.id to it.name }
-            accountNames = db.accountDao().all().associate { it.id to it.name }
-            tagNames = db.tagDao().all().associate { it.id to it.name }
-            memberNames = db.memberDao().all().associate { it.id to it.name }
-            shopNames = db.shopDao().all().associate { it.id to it.name }
-            bookNames = db.accountBookDao().all().associate { it.id to it.name }
-            currencyNames = db.currencyDao().all().associate { it.id.toLong() to it.name }
-                .plus(BASE_CURRENCY_NAME_KEY to BASE_CURRENCY_NAME)
-            updateView()
-        }
-    }
-
-    // ---------------- 界面刷新 ----------------
-
-    private fun updateView() {
-        val variant = WidgetUtils.colorOnSurfaceVariant(this)
-        val active = WidgetUtils.colorPrimary(this)
-
-        if (filter.dateStart > 0L) {
-            binding.tvDateStart.setText(detailDateText(filter.dateStart))
-            binding.tvDateStart.setTextColor(active)
-        } else {
-            binding.tvDateStart.setText(R.string.date_picker_date_start)
-            binding.tvDateStart.setTextColor(variant)
-        }
-        if (filter.dateEnd > 0L) {
-            binding.tvDateEnd.setText(detailDateText(filter.dateEnd))
-            binding.tvDateEnd.setTextColor(active)
-        } else {
-            binding.tvDateEnd.setText(R.string.date_picker_date_end)
-            binding.tvDateEnd.setTextColor(variant)
-        }
-
-        if (filter.amountMin >= 0.0) {
-            binding.tvAmountStart.setText(AmountUtils.plain(filter.amountMin))
-            binding.tvAmountStart.setTextColor(active)
-        } else {
-            binding.tvAmountStart.setText(R.string.detail_filter_min_amount)
-            binding.tvAmountStart.setTextColor(variant)
-        }
-        if (filter.amountMax >= 0.0) {
-            binding.tvAmountEnd.setText(AmountUtils.plain(filter.amountMax))
-            binding.tvAmountEnd.setTextColor(active)
-        } else {
-            binding.tvAmountEnd.setText(R.string.detail_filter_max_amount)
-            binding.tvAmountEnd.setTextColor(variant)
-        }
-
-        binding.tvBook.setText(namesOf(filter.bookIds, bookNames))
-        binding.tvType.setText(namesOf(filter.typeIds, typeNames))
-        binding.tvAccount.setText(namesOf(filter.accountIds, accountNames))
-        binding.tvTag.setText(namesOf(filter.tagIds, tagNames))
-        binding.tvMember.setText(namesOf(filter.memberIds, memberNames))
-        binding.tvShop.setText(namesOf(filter.shopIds, shopNames))
-        binding.tvCurrency.setText(namesOf(filter.currencyIds?.toLongArrayOrNull(), currencyNames))
-        binding.tvFrom.setText(labelsOf(filter.froms?.toLongArrayOrNull(), FROM_LABELS))
-        binding.tvBx.setText(labelsOf(filter.bx?.toLongArrayOrNull(), bxLabels()))
-        binding.tvBudget.setText(labelsOf(filter.budgetFlags?.toLongArrayOrNull(), budgetLabels()))
-        binding.tvPre.setText(labelsOf(filter.preFlags?.toLongArrayOrNull(), preLabels()))
-        binding.tvCheck.setText(labelsOf(filter.checkFlags?.toLongArrayOrNull(), checkLabels()))
-        binding.tvRemark.setText(if (filter.remark.isBlank()) "" else filter.remark)
-        binding.tvAddress.setText(if (filter.address.isBlank()) "" else filter.address)
-        binding.tvLink.setText(if (filter.link.isBlank()) "" else filter.link)
-
-        binding.chipImage.isChecked = filter.image
-        binding.chipRefund.isChecked = filter.refund
-        binding.chipPreferential.isChecked = filter.preferential
-        binding.chipInclude.isChecked = filter.include
-        binding.chipBxWait.isChecked = filter.bx?.contains(DetailEntity.BX_WAIT) == true
-        binding.chipBxFinish.isChecked = filter.bx?.contains(DetailEntity.BX_FINISH) == true
-    }
-
-    private fun detailDateText(time: Long): String {
-        val cal = Calendar.getInstance()
-        cal.timeInMillis = time
-        return String.format(
-            Locale.getDefault(),
-            "%d-%02d-%02d",
-            cal.get(Calendar.YEAR),
-            cal.get(Calendar.MONTH) + 1,
-            cal.get(Calendar.DAY_OF_MONTH)
-        )
-    }
-
-    private fun namesOf(ids: LongArray?, names: Map<Long, String>): String {
-        if (ids == null || ids.isEmpty()) return getString(R.string.detail_type_all)
-        return ids.map { names[it] ?: it.toString() }.joinToString(SEPARATOR)
-    }
-
-    private fun labelsOf(ids: LongArray?, labels: Array<Label>): String {
-        if (ids == null || ids.isEmpty()) return getString(R.string.detail_type_all)
-        return ids.toList().mapNotNull { id -> labels.firstOrNull { it.value == id }?.text }
-            .joinToString(SEPARATOR)
-    }
-
-    /** 维度固定项（值 + 文案）。 */
-    data class Label(val value: Long, val text: String)
-
-    private fun bxLabels(): Array<Label> = arrayOf(
-        Label(0L, getString(R.string.bx_none)),
-        Label(1L, getString(R.string.bx_wait)),
-        Label(2L, getString(R.string.bx_finish))
-    )
-
-    private fun budgetLabels(): Array<Label> = arrayOf(
-        Label(1L, getString(R.string.budget_include_budget)),
-        Label(2L, getString(R.string.budget_not_include))
-    )
-
-    private fun preLabels(): Array<Label> = arrayOf(
-        Label(1L, PRE_NORMAL),
-        Label(2L, getString(R.string.pre_title))
-    )
-
-    private fun checkLabels(): Array<Label> = arrayOf(
-        Label(1L, getString(R.string.account_reconciliation_checked)),
-        Label(2L, getString(R.string.account_reconciliation_uncheck))
-    )
-
-    // ---------------- 入口可见性（原版按来源页隐藏部分条件） ----------------
-
-    private fun applyTabVisibility() {
-        when (from) {
-            FROM_ACCOUNT -> {
-                binding.tvAccount.visibility = View.GONE
-                binding.tvCheck.visibility = View.GONE
-                binding.tvPre.visibility = View.GONE
-            }
-            FROM_BX -> {
-                binding.tvBx.visibility = View.GONE
-                binding.chipInclude.visibility = View.GONE
-                binding.tvPre.visibility = View.GONE
-                binding.tvCheck.visibility = View.GONE
-            }
-            FROM_PRE_INCOME -> {
-                binding.tvBx.visibility = View.GONE
-                binding.chipRefund.visibility = View.GONE
-                binding.chipPreferential.visibility = View.GONE
-                binding.tvPre.visibility = View.GONE
-                binding.tvCheck.visibility = View.GONE
-            }
-            FROM_CHART -> {
-                binding.tvBook.visibility = if (settings.showBook) View.GONE else View.VISIBLE
-                binding.tvBx.visibility = View.GONE
-                binding.layoutDate.visibility = View.GONE
-                binding.layoutChipDate.visibility = View.GONE
-                binding.chipRefund.visibility = View.GONE
-                binding.chipInclude.visibility = View.GONE
-                binding.chipBxWait.visibility = View.VISIBLE
-                binding.chipBxFinish.visibility = View.VISIBLE
-            }
-            FROM_CALENDAR -> {
-                binding.tvBook.visibility = if (settings.showBook) View.GONE else View.VISIBLE
-                binding.layoutDate.visibility = View.GONE
-                binding.layoutChipDate.visibility = View.GONE
-            }
-            else -> binding.tvBook.visibility = if (settings.showBook) View.GONE else View.VISIBLE
-        }
-
-        if (!settings.showMember) binding.tvMember.visibility = View.GONE
-        if (!settings.showShop) binding.tvShop.visibility = View.GONE
-        if (!settings.showTag) binding.tvTag.visibility = View.GONE
-        if (!settings.showBudget) binding.tvBudget.visibility = View.GONE
-        if (!settings.showCurrency) binding.tvCurrency.visibility = View.GONE
-        if (!settings.showPreferential) binding.chipPreferential.visibility = View.GONE
-
-        val anyChip = listOf(
-            binding.chipInclude,
-            binding.chipImage,
-            binding.chipRefund,
-            binding.chipPreferential
-        ).any { it.visibility == View.VISIBLE }
-        binding.cardOther.visibility = if (anyChip) View.VISIBLE else View.GONE
-    }
-
-    // ---------------- 常用方案 ----------------
-
-    private fun setupCommonList() {
-        commonAdapter = CommonFilterAdapter(
-            onClick = { saved ->
-                filter = saved.filter.copy()
-                updateView()
-            },
-            onLongClick = { saved -> confirmDelete(saved) }
-        )
-        binding.rvCommonList.layoutManager =
-            LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
-        binding.rvCommonList.adapter = commonAdapter
-        commonAdapter.submit(savedFilters)
     }
 
     private fun saveCommonFilter() {
-        extraInputText(
-            this,
-            getString(R.string.detail_filter_save_common_title),
-            "",
-            getString(R.string.detail_filter_save_common_hint)
-        ) { name ->
-            if (name.isEmpty()) return@extraInputText
+        extraInputText(this, getString(R.string.detail_filter_save_common_title), "",
+            getString(R.string.detail_filter_save_common_hint)) { name ->
+            if (name.isBlank()) return@extraInputText
             if (savedFilters.any { it.name == name }) {
                 extraToast(this, R.string.detail_filter_save_common_error)
                 return@extraInputText
             }
-            savedFilters.add(SavedFilter(name = name, filter = filter.copy()))
+            savedFilters = savedFilters + SavedFilter(name, filter.copy())
             prefs.commonFilters = SavedFilter.listToJson(savedFilters)
-            commonAdapter.submit(savedFilters)
-            extraToast(this, R.string.action_save)
+            extraToast(this, "已保存常用方案")
         }
     }
 
     private fun confirmDelete(saved: SavedFilter) {
-        extraConfirm(
-            this,
-            getString(R.string.action_delete),
-            getString(R.string.detail_filter_save_delete, saved.name)
-        ) {
-            savedFilters.removeAll { it.name == saved.name }
+        extraConfirm(this, getString(R.string.action_delete), getString(R.string.detail_filter_save_delete, saved.name)) {
+            savedFilters = savedFilters.filterNot { it.name == saved.name }
             prefs.commonFilters = SavedFilter.listToJson(savedFilters)
-            commonAdapter.submit(savedFilters)
         }
     }
-
-    /** 「有 / 无 / 不限」三选弹窗（地理位置、关联这类没有文本可搜的维度）。 */
-    private fun pickHasNone(title: String, current: String, onPick: (String) -> Unit) {
-        val options = listOf("有", "无", "不限")
-        val checked = options.indexOf(current.trim()).takeIf { it >= 0 } ?: 2
-        chooseOne(title, options, checked) { onPick(if (it == 2) "" else options[it]) }
-    }
-    // ---------------- 结果 ----------------
 
     private fun submit() {
         setResult(Activity.RESULT_OK, Intent().putExtra(RESULT_FILTER, DetailFilter.toJson(filter)))
         finish()
     }
 
-    override fun onBackPressedCompat(): Boolean {
-        if (!filter.isEmpty) {
-            setResult(
-                Activity.RESULT_OK,
-                Intent().putExtra(RESULT_FILTER, DetailFilter.toJson(filter))
-            )
-        }
-        return false
-    }
-
-    // ---------------- onActivityResult（维度选择页回传） ----------------
-
-    @Suppress("DEPRECATION")
+    @Deprecated("系统维度选择页回传")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (resultCode != Activity.RESULT_OK || data == null) return
-        val ids = data.getLongArrayExtra(SearchFilterSelectActivity.RESULT_IDS)
-        val values = if (ids == null || ids.isEmpty()) null else ids
-        when (requestCode) {
-            REQUEST_TYPE -> filter.typeIds = values
-            REQUEST_ACCOUNT -> filter.accountIds = values
-            REQUEST_TAG -> filter.tagIds = values
-            REQUEST_MEMBER -> filter.memberIds = values
-            REQUEST_SHOP -> filter.shopIds = values
-            REQUEST_BOOK -> filter.bookIds = values
-            REQUEST_CURRENCY -> filter.currencyIds = values?.toIntArrayOrNull()
-            REQUEST_FROM -> filter.froms = values?.toIntArrayOrNull()
-            REQUEST_BX -> filter.bx = values?.toIntArrayOrNull()
-            REQUEST_BUDGET -> filter.budgetFlags = values?.toIntArrayOrNull()
-            REQUEST_PRE -> filter.preFlags = values?.toIntArrayOrNull()
-            REQUEST_CHECK -> filter.checkFlags = values?.toIntArrayOrNull()
-            else -> Unit
+        val ids = data.getLongArrayExtra(Selector.RESULT_IDS)?.takeIf { it.isNotEmpty() }
+        filter = when (requestCode) {
+            Selector.KIND_TYPE -> filter.copy(typeIds = ids)
+            Selector.KIND_ACCOUNT -> filter.copy(accountIds = ids)
+            Selector.KIND_TAG -> filter.copy(tagIds = ids)
+            Selector.KIND_MEMBER -> filter.copy(memberIds = ids)
+            Selector.KIND_SHOP -> filter.copy(shopIds = ids)
+            Selector.KIND_BOOK -> filter.copy(bookIds = ids)
+            Selector.KIND_CURRENCY -> filter.copy(currencyIds = ids.toIntArrayOrNull())
+            Selector.KIND_FROM -> filter.copy(froms = ids.toIntArrayOrNull())
+            Selector.KIND_BX -> filter.copy(bx = ids.toIntArrayOrNull())
+            Selector.KIND_BUDGET -> filter.copy(budgetFlags = ids.toIntArrayOrNull())
+            Selector.KIND_PRE -> filter.copy(preFlags = ids.toIntArrayOrNull())
+            Selector.KIND_CHECK -> filter.copy(checkFlags = ids.toIntArrayOrNull())
+            else -> return
         }
-        updateView()
-    }
-
-    // ---------------- 常用方案列表适配器 ----------------
-
-    private class CommonFilterAdapter(
-        private val onClick: (SavedFilter) -> Unit,
-        private val onLongClick: (SavedFilter) -> Unit
-    ) : RecyclerView.Adapter<CommonFilterAdapter.Holder>() {
-
-        private val items = mutableListOf<SavedFilter>()
-
-        fun submit(list: List<SavedFilter>) {
-            items.clear()
-            items.addAll(list)
-            notifyDataSetChanged()
-        }
-
-        override fun getItemCount(): Int = items.size
-
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder =
-            Holder(
-                SearchCommonFilterItemBinding.inflate(
-                    LayoutInflater.from(parent.context),
-                    parent,
-                    false
-                )
-            )
-
-        override fun onBindViewHolder(holder: Holder, position: Int) {
-            val item = items[position]
-            holder.binding.tvName.text = item.name
-            holder.binding.tvName.setOnClickListener { onClick(item) }
-            holder.binding.tvName.setOnLongClickListener {
-                onLongClick(item)
-                true
-            }
-        }
-
-        class Holder(val binding: SearchCommonFilterItemBinding) :
-            RecyclerView.ViewHolder(binding.root)
     }
 
     companion object {
@@ -659,36 +363,8 @@ class SearchFilterActivity : GlassViewActivity() {
         /** 出参：筛选条件 JSON（用 DetailFilter.fromJson 还原）。 */
         const val RESULT_FILTER = "result"
 
-        private const val BASE_CURRENCY_NAME_KEY = 0L
-        private const val BASE_CURRENCY_NAME = "人民币"
-        private const val SEPARATOR = "、"
-        private const val PRE_NORMAL = "正常（非应收应付）"
-
-        private const val DAY = 24L * 60L * 60L * 1000L
-
-        private const val REQUEST_TYPE = 0
-        private const val REQUEST_ACCOUNT = 1
-        private const val REQUEST_MEMBER = 2
-        private const val REQUEST_TAG = 3
-        private const val REQUEST_BX = 4
-        private const val REQUEST_FROM = 5
-        private const val REQUEST_BOOK = 6
-        private const val REQUEST_CURRENCY = 7
-        private const val REQUEST_BUDGET = 8
-        private const val REQUEST_SHOP = 9
-        private const val REQUEST_PRE = 10
-        private const val REQUEST_CHECK = 11
-
-        private val FROM_LABELS: Array<Label> = arrayOf(
-            Label(0L, "手动记账"),
-            Label(1L, "语音记账"),
-            Label(2L, "自动记账"),
-            Label(3L, "周期记账"),
-            Label(4L, "导入"),
-            Label(6L, "模板记账"),
-            Label(7L, "余额变更"),
-            Label(8L, "快捷记账")
-        )
+        private const val STATE_FILTER = "filter_draft"
+        private const val STATE_PRESET = "date_preset"
 
         /** 打开高级筛选并等待结果（原版 create(context, DetailFilterModel[, from])）。 */
         fun create(
@@ -721,4 +397,35 @@ class SearchFilterActivity : GlassViewActivity() {
             context.startActivity(intent)
         }
     }
+}
+
+/** 高级筛选和搜索结果摘要使用同一份标签映射。 */
+internal suspend fun Context.loadFilterNames(): Map<Int, Map<Long, String>> {
+    val db = AppDatabase.get(this)
+    return mapOf(
+        Selector.KIND_TYPE to (db.categoryDao().all().associate { it.id to it.name } +
+            db.subCategoryDao().all().associate { it.id to it.name }),
+        Selector.KIND_ACCOUNT to db.accountDao().all().associate { it.id to it.name },
+        Selector.KIND_TAG to db.tagDao().all().associate { it.id to it.name },
+        Selector.KIND_MEMBER to db.memberDao().all().associate { it.id to it.name },
+        Selector.KIND_SHOP to db.shopDao().all().associate { it.id to it.name },
+        Selector.KIND_BOOK to db.accountBookDao().all().associate { it.id to it.name },
+        Selector.KIND_CURRENCY to (db.currencyDao().all().associate { it.id to it.name } + (0L to "人民币")),
+        Selector.KIND_FROM to mapOf(
+            DetailEntity.FROM_NORMAL.toLong() to getString(R.string.detail_filter_from_normal),
+            DetailEntity.FROM_VOICE.toLong() to "语音记账",
+            DetailEntity.FROM_AUTO.toLong() to "自动记账",
+            DetailEntity.FROM_CYCLE.toLong() to "周期记账",
+            DetailEntity.FROM_IMPORT.toLong() to "导入",
+            DetailEntity.FROM_TEMPLATE.toLong() to "模板记账",
+            DetailEntity.FROM_ACCOUNT_CHANGE.toLong() to getString(R.string.detail_filter_from_account_change),
+            DetailEntity.FROM_SCHEME.toLong() to "快捷记账"
+        ),
+        Selector.KIND_BX to mapOf(0L to getString(R.string.bx_none), 1L to getString(R.string.bx_wait),
+            2L to getString(R.string.bx_finish)),
+        Selector.KIND_BUDGET to mapOf(1L to getString(R.string.budget_include_budget), 2L to getString(R.string.budget_not_include)),
+        Selector.KIND_PRE to mapOf(1L to "正常（非应收应付）", 2L to getString(R.string.pre_title)),
+        Selector.KIND_CHECK to mapOf(1L to getString(R.string.account_reconciliation_checked),
+            2L to getString(R.string.account_reconciliation_uncheck))
+    )
 }

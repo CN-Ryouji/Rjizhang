@@ -6,6 +6,25 @@ import android.content.Intent
 import android.os.Bundle
 import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.triStateToggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -14,27 +33,12 @@ import com.oentap.ledger.data.AppDatabase
 import com.oentap.ledger.data.entity.DetailEntity
 import com.oentap.ledger.databinding.MainSearchSelectActivityBinding
 import com.oentap.ledger.manage.ManageActivity
+import com.oentap.ledger.ui.LedgerHolder
 import kotlinx.coroutines.launch
-
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import com.oentap.ledger.ui.LedgerHolder
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.selected
 
 /**
  * 筛选条件选择（原版 detail/search/SearchFilterSelectActivity）。
@@ -54,29 +58,28 @@ class SearchFilterSelectActivity : ManageActivity() {
 
     private var kind: Int = KIND_TYPE
     private var detailTypeMode: Int = 0
-    private var allMode: Boolean = true
-
     private val selected = LinkedHashSet<Long>()
+    private val expandedGroups = mutableSetOf<Long>()
+    private val collapsedSearchGroups = mutableSetOf<Long>()
     private val rows = mutableListOf<SelectRow>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         kind = intent.getIntExtra(EXTRA_KIND, KIND_TYPE)
         detailTypeMode = intent.getIntExtra(EXTRA_MODE, 0)
-        intent.getLongArrayExtra(EXTRA_SELECTED)?.let {
-            selected.clear()
-            selected.addAll(it.toList())
-            allMode = it.isEmpty()
+        val ids = savedInstanceState?.getLongArray(EXTRA_SELECTED) ?: intent.getLongArrayExtra(EXTRA_SELECTED)
+        ids?.forEach { selected.add(it) }
+        savedInstanceState?.getLongArray(STATE_EXPANDED)?.forEach { expandedGroups.add(it) }
+        savedInstanceState?.getString(STATE_SEARCH)?.let { text ->
+            searching = true
+            query = text
+            savedInstanceState.getLongArray(STATE_COLLAPSED)?.forEach { collapsedSearchGroups.add(it) }
         }
 
         pageTitle = getString(titleResOf(kind))
 
-        adapter = SelectAdapter(
-            onAllClick = { clickAll() },
-            onGroupRowClick = { row -> clickGroupRow(row) },
-            onGroupCheckClick = { row -> clickGroup(row) },
-            onItemClick = { id -> clickItem(id) }
-        )
+        adapter = SelectAdapter()
+        adapter.stateRestorationPolicy = RecyclerView.Adapter.StateRestorationPolicy.PREVENT_WHEN_EMPTY
         filterList.rvList.layoutManager = LinearLayoutManager(this)
         filterList.rvList.addItemDecoration(
             com.oentap.ledger.core.util.ListSpacing(com.oentap.ledger.core.util.UiUtils.dp(this, 2f))
@@ -88,39 +91,58 @@ class SearchFilterSelectActivity : ManageActivity() {
         loadData()
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putLongArray(EXTRA_SELECTED, selected.toLongArray())
+        outState.putLongArray(STATE_EXPANDED, expandedGroups.toLongArray())
+        if (searching) {
+            outState.putString(STATE_SEARCH, query)
+            outState.putLongArray(STATE_COLLAPSED, collapsedSearchGroups.toLongArray())
+        }
+        super.onSaveInstanceState(outState)
+    }
+
     @Composable
     override fun Content() {
         BackHandler { submit() }
         ManageList(filterList.root)
     }
 
-    override fun applyFilter() = adapter.rebuild()
+    override fun applyFilter() {
+        collapsedSearchGroups.clear()
+        adapter.rebuild()
+        filterList.rvList.scrollToPosition(0)
+    }
 
     // ---------------- 选择逻辑 ----------------
 
     private fun clickAll() {
-        allMode = true
         selected.clear()
         adapter.notifyDataSetChanged()
     }
 
+    private fun isExpanded(group: SelectRow.Group) = if (keyword.isEmpty()) {
+        group.id in expandedGroups
+    } else group.id !in collapsedSearchGroups
+
     /** 点分组标题：展开/收起（原版 s.java 的 group.d = !group.d，同时整组同步选中）。 */
     private fun clickGroupRow(group: SelectRow.Group) {
-        allMode = false
-        group.expanded = !group.expanded
-        // 原版：展开时整组按新的展开状态同步（收起=全选，展开=全不选），与点勾选框等价
-        if (group.expanded) {
+        val opening = !isExpanded(group)
+        if (keyword.isEmpty()) {
+            if (opening) expandedGroups.add(group.id) else expandedGroups.remove(group.id)
+        } else {
+            if (opening) collapsedSearchGroups.remove(group.id) else collapsedSearchGroups.add(group.id)
+        }
+        // 标题展开时清空整组，收起时选中整组。搜索结果的展开状态独立保存。
+        if (opening) {
             group.ids.forEach { selected.remove(it) }
         } else {
             selected.addAll(group.ids)
         }
-        // 展开/收起会改变可见行集合，必须走 rebuild() 而不是 notifyDataSetChanged()
         adapter.rebuild()
     }
 
     /** 点分组勾选框：只切换整组选中，不动展开状态。 */
     private fun clickGroup(group: SelectRow.Group) {
-        allMode = false
         val allSelected = group.ids.isNotEmpty() && group.ids.all { selected.contains(it) }
         if (allSelected) {
             group.ids.forEach { selected.remove(it) }
@@ -131,14 +153,12 @@ class SearchFilterSelectActivity : ManageActivity() {
     }
 
     private fun clickItem(id: Long) {
-        allMode = false
         if (!selected.remove(id)) selected.add(id)
         adapter.notifyDataSetChanged()
     }
 
     private fun submit() {
-        val ids = if (allMode || selected.isEmpty()) longArrayOf() else selected.toLongArray()
-        setResult(Activity.RESULT_OK, Intent().putExtra(RESULT_IDS, ids))
+        setResult(Activity.RESULT_OK, Intent().putExtra(RESULT_IDS, selected.toLongArray()))
         finish()
     }
 
@@ -154,16 +174,14 @@ class SearchFilterSelectActivity : ManageActivity() {
                 KIND_TYPE -> {
                     val allowed = allowedDetailTypes()
                     val categories = db.categoryDao().all().filter { it.detailType in allowed }
-                    val subs = db.subCategoryDao().all()
+                    val subs = db.subCategoryDao().all().groupBy { it.categoryId }
                     categories.forEach { category ->
-                        val children = subs.filter { it.categoryId == category.id }
+                        val children = subs[category.id].orEmpty()
                         if (children.isEmpty()) {
-                            rows.add(SelectRow.Group(category.name, listOf(category.id)))
+                            rows.add(SelectRow.Item(category.id, category.name))
                         } else {
-                            rows.add(
-                                SelectRow.Group(category.name, children.map { it.id })
-                            )
-                            children.forEach { rows.add(SelectRow.Item(it.id, it.name)) }
+                            rows.add(SelectRow.Group(category.id, category.name,
+                                children.map { SelectRow.Item(it.id, it.name, nested = true) }))
                         }
                     }
                 }
@@ -174,24 +192,24 @@ class SearchFilterSelectActivity : ManageActivity() {
                     val groups = db.tagGroupDao().all()
                     val tags = db.tagDao().all()
                     val groupIds = groups.map { it.id }.toSet()
+                    val children = tags.groupBy { it.groupId }
                     tags.filter { it.groupId !in groupIds }.forEach { rows.add(SelectRow.Item(it.id, it.name)) }
                     groups.forEach { group ->
-                        val children = tags.filter { it.groupId == group.id }
-                        if (children.isEmpty()) return@forEach
-                        rows.add(SelectRow.Group(group.name, children.map { it.id }))
-                        children.forEach { rows.add(SelectRow.Item(it.id, it.name)) }
+                        val entries = children[group.id] ?: return@forEach
+                        rows.add(SelectRow.Group(group.id, group.name,
+                            entries.map { SelectRow.Item(it.id, it.name, nested = true) }))
                     }
                 }
                 KIND_SHOP -> {
                     val groups = db.shopGroupDao().all()
                     val shops = db.shopDao().all()
                     val groupIds = groups.map { it.id }.toSet()
+                    val children = shops.groupBy { it.groupId }
                     shops.filter { it.groupId !in groupIds }.forEach { rows.add(SelectRow.Item(it.id, it.name)) }
                     groups.forEach { group ->
-                        val children = shops.filter { it.groupId == group.id }
-                        if (children.isEmpty()) return@forEach
-                        rows.add(SelectRow.Group(group.name, children.map { it.id }))
-                        children.forEach { rows.add(SelectRow.Item(it.id, it.name)) }
+                        val entries = children[group.id] ?: return@forEach
+                        rows.add(SelectRow.Group(group.id, group.name,
+                            entries.map { SelectRow.Item(it.id, it.name, nested = true) }))
                     }
                 }
                 KIND_MEMBER -> db.memberDao().all().forEach {
@@ -200,7 +218,7 @@ class SearchFilterSelectActivity : ManageActivity() {
                 KIND_CURRENCY -> {
                     rows.add(SelectRow.Item(0L, BASE_CURRENCY_NAME))
                     db.currencyDao().all().forEach {
-                        rows.add(SelectRow.Item(it.id.toLong(), it.name))
+                        rows.add(SelectRow.Item(it.id, it.name))
                     }
                 }
                 KIND_BOOK -> db.accountBookDao().all().forEach {
@@ -283,66 +301,51 @@ class SearchFilterSelectActivity : ManageActivity() {
 
     private sealed class SelectRow {
         object All : SelectRow()
-
-        /** 分组行：默认收起，点标题或勾选框切换展开并同步整组选中（原版 o3.a.d / f8227e）。 */
-        class Group(val title: String, val ids: List<Long>) : SelectRow() {
-            var expanded: Boolean = false
+        object Empty : SelectRow()
+        class Group(val id: Long, val title: String, val children: List<Item>) : SelectRow() {
+            val ids = children.map { it.id }
         }
-
-        data class Item(val id: Long, val name: String) : SelectRow()
+        class Item(val id: Long, val name: String, val nested: Boolean = false) : SelectRow()
     }
 
-    private inner class SelectAdapter(
-        private val onAllClick: () -> Unit,
-        private val onGroupRowClick: (SelectRow.Group) -> Unit,
-        private val onGroupCheckClick: (SelectRow.Group) -> Unit,
-        private val onItemClick: (Long) -> Unit
-    ) : RecyclerView.Adapter<LedgerHolder>() {
-
-        private val allRows = mutableListOf<SelectRow>()
+    private inner class SelectAdapter : RecyclerView.Adapter<LedgerHolder>() {
+        private var allRows: List<SelectRow> = emptyList()
         private val visible = mutableListOf<SelectRow>()
+        private val allIds = mutableSetOf<Long>()
 
         fun submit(list: List<SelectRow>) {
-            allRows.clear()
-            allRows.addAll(list)
-            // 走 rebuild()：分组默认收起，只显示标题行（原版 o3.a.d 默认 false）
+            allRows = list
+            allIds.clear()
+            for (row in list) {
+                when (row) {
+                    is SelectRow.Group -> allIds.addAll(row.ids)
+                    is SelectRow.Item -> allIds.add(row.id)
+                    else -> Unit
+                }
+            }
             rebuild()
         }
 
-        /**
-         * 按「是否展开」重建可见行：收起的分组只显示标题行，展开的才跟子项。
-         * 有关键字时忽略展开状态，把命中的分组与子项都摊开（否则搜到的子项被收起的分组藏起来）。
-         */
+        /** 搜索命中组名时展示整组，命中子项时保留其所属组名。 */
         fun rebuild() {
+            val term = keyword
             visible.clear()
-            val query = keyword
-            // 顶层项排在所有分组之前，分组行后紧跟其子项。
-            var parent: SelectRow.Group? = null
-            var parentMatches = false
-            var parentVisible = false
-            allRows.forEach { row ->
+            for (row in allRows) {
                 when (row) {
-                    is SelectRow.All -> visible.add(row)
+                    SelectRow.All -> visible.add(row)
+                    SelectRow.Empty -> Unit
+                    is SelectRow.Item -> if (row.name.contains(term, ignoreCase = true)) visible.add(row)
                     is SelectRow.Group -> {
-                        parent = row
-                        parentMatches = row.title.contains(query, ignoreCase = true)
-                        parentVisible = parentMatches
-                        if (parentVisible) visible.add(row)
-                    }
-                    is SelectRow.Item -> {
-                        val group = parent
-                        if (query.isEmpty()) {
-                            if (group == null || group.expanded) visible.add(row)
-                        } else if (parentMatches || row.name.contains(query, ignoreCase = true)) {
-                            if (group != null && !parentVisible) {
-                                visible.add(group)
-                                parentVisible = true
-                            }
-                            visible.add(row)
-                        }
+                        val matches = if (term.isEmpty() || row.title.contains(term, ignoreCase = true)) {
+                            row.children
+                        } else row.children.filter { it.name.contains(term, ignoreCase = true) }
+                        if (matches.isEmpty()) continue
+                        visible.add(row)
+                        if (isExpanded(row)) visible.addAll(matches)
                     }
                 }
             }
+            if (visible.size == 1) visible.add(SelectRow.Empty)
             notifyDataSetChanged()
         }
 
@@ -353,43 +356,77 @@ class SearchFilterSelectActivity : ManageActivity() {
         override fun onBindViewHolder(holder: LedgerHolder, position: Int) {
             when (val row = visible[position]) {
                 SelectRow.All -> {
-                    val checked = allMode || selected.isEmpty()
-                    holder.bind { FilterRow("全部", checked, onAllClick) }
+                    val unrestricted = selected.isEmpty()
+                    val state = if (unrestricted || selected.containsAll(allIds)) ToggleableState.On
+                        else ToggleableState.Indeterminate
+                    val count = if (unrestricted) null else "已选 ${selected.size} 项"
+                    holder.bind { FilterRow("全部", state, ::clickAll, count = count) }
+                }
+                SelectRow.Empty -> holder.bind {
+                    Box(Modifier.fillMaxWidth().padding(vertical = 36.dp), contentAlignment = Alignment.Center) {
+                        Text(if (keyword.isEmpty()) "暂无可选项" else "没有匹配项",
+                            fontSize = 15.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                    }
                 }
                 is SelectRow.Group -> {
-                    val checked = !allMode && row.ids.isNotEmpty() && row.ids.all { it in selected }
-                    val open = row.expanded || keyword.isNotBlank()
+                    val count = row.ids.count { it in selected }
+                    val state = when (count) {
+                        0 -> ToggleableState.Off
+                        row.ids.size -> ToggleableState.On
+                        else -> ToggleableState.Indeterminate
+                    }
+                    val open = isExpanded(row)
                     holder.bind {
-                        FilterRow(row.title, checked, { onGroupRowClick(row) }, open) { onGroupCheckClick(row) }
+                        FilterRow(row.title, state, { clickGroupRow(row) }, count = "$count / ${row.ids.size}",
+                            expanded = open, toggle = { clickGroup(row) })
                     }
                 }
                 is SelectRow.Item -> {
-                    val checked = allMode || row.id in selected
-                    holder.bind { FilterRow(row.name, checked, { onItemClick(row.id) }) }
+                    val state = ToggleableState(row.id in selected)
+                    holder.bind { FilterRow(row.name, state, { clickItem(row.id) }, nested = row.nested) }
                 }
             }
         }
     }
 
     @Composable
-    private fun FilterRow(title: String, checked: Boolean, click: () -> Unit, expanded: Boolean? = null,
-        toggle: (() -> Unit)? = null) {
+    private fun FilterRow(
+        title: String,
+        state: ToggleableState,
+        click: () -> Unit,
+        count: String? = null,
+        nested: Boolean = false,
+        expanded: Boolean? = null,
+        toggle: (() -> Unit)? = null
+    ) {
         val colors = MiuixTheme.colorScheme
-        val tint = if (checked) colors.primary else colors.onSurface
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-            .background(if (checked && expanded == null) colors.primary.copy(.08f) else colors.surfaceContainer)
-            .clickable(onClick = click).padding(start = 16.dp, end = 4.dp).heightIn(min = 54.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            if (expanded != null) Icon(painterResource(if (expanded) R.drawable.ot_down else R.drawable.ot_arrow),
-                if (expanded) "收起" else "展开", Modifier.size(17.dp), tint = colors.onSurfaceVariantSummary)
-            Text(title, Modifier.weight(1f), fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                color = tint, fontWeight = if (expanded == null) FontWeight.Normal else FontWeight.SemiBold)
-            Box(Modifier.size(48.dp).semantics { this.selected = checked }.clickable(onClick = toggle ?: click),
-                contentAlignment = Alignment.Center) {
-                Box(Modifier.size(22.dp).background(if (checked) colors.primary else colors.onSurface.copy(.08f),
-                    RoundedCornerShape(7.dp)), contentAlignment = Alignment.Center) {
-                    if (checked) Icon(painterResource(R.drawable.ot_check), "已选中", Modifier.size(16.dp), tint = colors.onPrimary)
-                }
+        val accent = colorResource(R.color.md_theme_primary)
+        val active = state != ToggleableState.Off
+        val background = when (state) {
+            ToggleableState.On -> accent.copy(alpha = .15f)
+            ToggleableState.Indeterminate -> accent.copy(alpha = .09f)
+            ToggleableState.Off -> colors.surfaceContainer
+        }
+        val action = if (toggle == null) Modifier.triStateToggleable(state, role = Role.Checkbox, onClick = click)
+            else Modifier.clickable(onClick = click)
+        Row(Modifier.fillMaxWidth().padding(start = if (nested) 24.dp else 0.dp, bottom = 3.dp)
+            .clip(RoundedCornerShape(16.dp)).background(background).then(action)
+            .padding(start = 16.dp, end = 4.dp).heightIn(min = if (nested) 50.dp else 56.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (expanded != null) {
+                Icon(painterResource(if (expanded) R.drawable.ot_down else R.drawable.ot_arrow),
+                    if (expanded) "收起" else "展开", Modifier.size(18.dp),
+                    tint = if (active) accent else colors.onSurfaceVariantSummary)
+            }
+            Text(title, Modifier.weight(1f).padding(vertical = 6.dp), fontSize = if (nested) 15.sp else 16.sp,
+                maxLines = 3, overflow = TextOverflow.Ellipsis, color = if (active) accent else colors.onSurface,
+                fontWeight = if (active || expanded != null) FontWeight.SemiBold else FontWeight.Normal)
+            if (count != null) Text(count, fontSize = 13.sp,
+                color = if (active) accent else colors.onSurfaceVariantSummary)
+            val check = if (toggle == null) Modifier else Modifier.semantics { contentDescription = title + "整组" }
+                .triStateToggleable(state, role = Role.Checkbox, onClick = toggle)
+            Box(Modifier.size(48.dp).then(check), contentAlignment = Alignment.Center) {
+                Checkbox(state = state, onClick = null)
             }
         }
     }
@@ -411,6 +448,9 @@ class SearchFilterSelectActivity : ManageActivity() {
         private const val EXTRA_KIND = "init2"
         private const val EXTRA_SELECTED = "init"
         private const val EXTRA_MODE = "init4"
+        private const val STATE_EXPANDED = "expanded_groups"
+        private const val STATE_COLLAPSED = "collapsed_search_groups"
+        private const val STATE_SEARCH = "search_text"
 
         /** 出参：选中的 id（空数组表示全部）。 */
         const val RESULT_IDS = "result"
