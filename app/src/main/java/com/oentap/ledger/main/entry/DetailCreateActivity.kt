@@ -1809,6 +1809,14 @@ class DetailCreateActivity : BaseActivity(), OnKbConfirmListener, OnKbTextChange
             context.startActivity(android.content.Intent(context, DetailCreateActivity::class.java))
         }
 
+        /** 账户详情与对账页补记时使用同一个账户，借贷账户由初始化逻辑切到借贷页。 */
+        fun startForAccount(context: android.content.Context, accountId: Long) {
+            context.startActivity(
+                android.content.Intent(context, DetailCreateActivity::class.java)
+                    .putExtra(EXTRA_INIT_ACCOUNT, accountId)
+            )
+        }
+
         /** 原版 startToCreateNew(context, millis)：带日期新建一笔。 */
         fun startAt(context: android.content.Context, time: Long) {
             context.startActivity(

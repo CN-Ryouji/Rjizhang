@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.selected
@@ -39,7 +38,7 @@ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.oentap.ledger.R
 import com.oentap.ledger.ui.glass.GlassBottomTab
 import com.oentap.ledger.ui.glass.GlassBottomTabs
-import com.oentap.ledger.ui.glass.GlassButton
+import com.oentap.ledger.ui.LedgerAddButton
 import com.oentap.ledger.ui.LedgerMenu
 import com.oentap.ledger.ui.ledgerContent
 import top.yukonga.miuix.kmp.basic.Icon
@@ -213,13 +212,11 @@ class MainActivity : AppCompatActivity() {
                     modifier = Modifier.fillMaxSize().statusBarsPadding().padding(bottom = extraSpace))
             }
             @Composable fun AddButton() {
-                GlassButton(
-                    onClick = { startActivity(Intent(this@MainActivity, com.oentap.ledger.main.entry.DetailCreateActivity::class.java)) },
-                    onLongClick = ::longPressAdd,
-                    backdrop = backdrop, modifier = Modifier.size(64.dp), surfaceColor = Color(0xF5176BFA)
-                ) {
-                    Icon(painterResource(R.drawable.ot_add), "记一笔", Modifier.size(34.dp), tint = Color.White)
-                }
+                LedgerAddButton(
+                    backdrop = backdrop,
+                    onClick = { com.oentap.ledger.main.entry.DetailCreateActivity.start(this@MainActivity) },
+                    onLongClick = ::longPressAdd
+                )
             }
             if (centered) {
                 Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 12.dp + extraSpace)) {

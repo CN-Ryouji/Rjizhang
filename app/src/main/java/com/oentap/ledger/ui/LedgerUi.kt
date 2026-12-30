@@ -30,6 +30,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.drawBackdrop
@@ -38,6 +39,7 @@ import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 import com.oentap.ledger.R
 import com.oentap.ledger.extra.ExtraBookCover
+import com.oentap.ledger.ui.glass.GlassButton
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.basic.DropdownItem
@@ -56,6 +58,25 @@ fun LedgerTheme(content: @Composable () -> Unit) {
 fun ComposeView.ledgerContent(content: @Composable () -> Unit) {
     setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
     setContent { LedgerTheme { content() } }
+}
+
+@Composable
+internal fun LedgerAddButton(
+    backdrop: Backdrop,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null
+) {
+    GlassButton(
+        onClick = onClick,
+        onLongClick = onLongClick,
+        backdrop = backdrop,
+        modifier = modifier.size(64.dp),
+        surfaceColor = Color(0xF5176BFA)
+    ) {
+        Icon(painterResource(R.drawable.ot_add), stringResource(R.string.shortcut_create),
+            Modifier.size(34.dp), tint = Color.White)
+    }
 }
 
 @Composable

@@ -194,7 +194,9 @@
     <string name="account_ranking_sub">该功能将根据您每张信用卡设置的账单日与还款日，推荐出今天消费时可享受免息期最长的一张卡（即今天产生的消费可以最迟还款的一张卡）</string>
     <string name="account_ranking_tip_title">今日支付推荐</string>
     <string name="account_reconciliation">对账模式</string>
-    <string name="account_reconciliation_all">标记全部</string>
+    <string name="account_reconciliation_adjust">按实际余额校正</string>
+    <string name="account_reconciliation_empty_checked">还没有已核对的明细</string>
+    <string name="account_reconciliation_empty_unchecked">全部明细已核对</string>
     <string name="account_reconciliation_checked">已核对</string>
     <string name="account_reconciliation_confirm_msg">确定将当前账户下的所有明细都标记为已核对吗？</string>
     <string name="account_reconciliation_confirm_tip">已将%d笔明细标记为已核对</string>

@@ -30,6 +30,7 @@ import com.oentap.ledger.databinding.AccountDetailActivityHeaderBinding
 import com.oentap.ledger.extra.DetailFilter
 import com.oentap.ledger.extra.ExtraCreditFeeStore
 import com.oentap.ledger.detail.search.SearchActivity
+import com.oentap.ledger.main.entry.DetailCreateActivity
 import com.oentap.ledger.widget.keyboard.KeyboardDialog
 import kotlinx.coroutines.launch
 
@@ -78,18 +79,7 @@ class AccountDetailActivity : GlassViewActivity() {
         }
         setupList()
         binding.fab.setOnClickListener {
-            // 原版 account/o.java case1 → DetailCreateStarter.startToCreateNew(context, entity)
-            // 走 extra "init2" 预选账户；DetailCreateActivity 读取后按该账户记账
-            // （借贷账户会自动切到「借贷」tab，对齐原版 getInitPageItem type==7 → 3）。
-            val entity = account
-            if (entity != null) {
-                startActivity(
-                    Intent(this@AccountDetailActivity, com.oentap.ledger.main.entry.DetailCreateActivity::class.java)
-                        .putExtra(com.oentap.ledger.main.entry.DetailCreateActivity.EXTRA_INIT_ACCOUNT, entity.id)
-                )
-            } else {
-                startActivity(Intent(this, com.oentap.ledger.main.entry.DetailCreateActivity::class.java))
-            }
+            DetailCreateActivity.startForAccount(this, accountId)
         }
         lifecycleScope.launch { load() }
     }

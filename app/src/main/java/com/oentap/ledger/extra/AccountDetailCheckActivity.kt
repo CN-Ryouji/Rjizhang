@@ -1,180 +1,224 @@
 package com.oentap.ledger.extra
 
-import com.oentap.ledger.ui.showLedgerPicker
-import com.oentap.ledger.ui.AmountPanel
-import com.oentap.ledger.ui.showLedgerMessage
-import com.oentap.ledger.ui.chooseOne
 import android.content.Context
 import android.content.Intent
-import android.content.res.ColorStateList
 import android.os.Bundle
+import android.widget.ImageView
 import android.widget.Toast
-import androidx.core.content.ContextCompat
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import androidx.room.withTransaction
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.oentap.ledger.R
+import com.oentap.ledger.account.AccountCredit
 import com.oentap.ledger.account.AccountRepository
 import com.oentap.ledger.account.AccountTypes
 import com.oentap.ledger.core.Settings
-import com.oentap.ledger.core.base.GlassViewActivity
+import com.oentap.ledger.core.util.AccountIconBinder
 import com.oentap.ledger.core.util.AmountUtils
+import com.oentap.ledger.core.widget.WidgetUtils
 import com.oentap.ledger.data.AppDatabase
 import com.oentap.ledger.data.entity.AccountEntity
 import com.oentap.ledger.data.entity.DetailEntity
-import com.oentap.ledger.databinding.AccountReconciliationActivityBinding
 import com.oentap.ledger.detail.DetailActions
+import com.oentap.ledger.detail.DetailOpen
 import com.oentap.ledger.detail.DetailRowRenderer
 import com.oentap.ledger.main.entry.DetailCreateActivity
+import com.oentap.ledger.ui.AmountLabel
+import com.oentap.ledger.ui.AmountPanel
+import com.oentap.ledger.ui.GlassPage
+import com.oentap.ledger.ui.LedgerAction
+import com.oentap.ledger.ui.LedgerAddButton
+import com.oentap.ledger.ui.LedgerSegments
+import com.oentap.ledger.ui.showLedgerActions
+import com.oentap.ledger.ui.showLedgerMessage
+import com.oentap.ledger.ui.showLedgerPicker
+import com.oentap.ledger.widget.EmptyView
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/**
- * 对账模式（原版 AccountDetailCheckActivity + account_reconciliation_activity.xml）。
- *
- * - 标题栏显示账户余额 / 信用可用额度，点击切换「未核对 / 已核对 / 全部」三种视图；
- * - 列表勾选框逐笔标记核对状态（口径见 [ExtraReconciliation]：refundAccountId == -100）；
- * - 菜单里可「全部标记为已核对 / 未核对」，以及按实际余额校正：账面与实际不一致时
- *   写一条 detailType=4、from=7 的「余额变更」明细（复用 AccountRepository.addBalanceChangeDetail）。
- */
-class AccountDetailCheckActivity : GlassViewActivity() {
-
-    private lateinit var binding: AccountReconciliationActivityBinding
-    private lateinit var adapter: ExtraReconcileAdapter
-    private lateinit var renderer: DetailRowRenderer
-
-    private var accountId = 0L
-    private var account: AccountEntity? = null
-    private var balance: Double = 0.0
-    private var mode = MODE_UNCHECKED
+/** 对账按账户汇总，筛选只影响列表，余额和批量操作始终针对整个账户。 */
+class AccountDetailCheckActivity : GlassPage() {
+    private val accountId by lazy { intent.getLongExtra(EXTRA_ID, -1L) }
+    private val database by lazy { AppDatabase.get(this) }
+    private val repository by lazy { AccountRepository(database) }
+    private val renderer = DetailRowRenderer(showDate = true)
+    private val adapter = ExtraReconcileAdapter(
+        renderer = renderer,
+        onCheck = ::toggleCheck,
+        onClick = { DetailOpen.open(this, it) },
+        onLongClick = { DetailActions.show(this, it, onChanged = ::reloadAsync) }
+    )
+    private var loading: Job? = null
+    private var account by mutableStateOf<AccountEntity?>(null)
+    private var balance by mutableDoubleStateOf(0.0)
+    private var mode by mutableIntStateOf(MODE_UNCHECKED)
     private var details: List<DetailEntity> = emptyList()
-    private var titles: Array<String> = emptyArray()
+    private var counts by mutableStateOf(listOf(0, 0, 0))
 
-    private val database: AppDatabase get() = AppDatabase.get(this)
-    private val store: ExtraAccountStore get() = ExtraAccountStore(database)
-
-    override fun initContentView() {
-        binding = AccountReconciliationActivityBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        mode = savedInstanceState?.getInt(STATE_MODE, MODE_UNCHECKED) ?: MODE_UNCHECKED
     }
 
-    override fun initView(savedInstanceState: Bundle?) {
-        accountId = intent.getLongExtra(EXTRA_ID, -1L)
-        titles = resources.getStringArray(R.array.account_reconciliation_title)
-
-        renderer = DetailRowRenderer(showDate = true)
-        adapter = ExtraReconcileAdapter(
-            renderer = renderer,
-            onCheck = { detail, checked -> toggleCheck(detail, checked) },
-            // 原版 account/v.java：点击 = DetailCreateStarter.startToEdit，长按 = b.u(..., z4=false)
-            onClick = { detail -> com.oentap.ledger.detail.DetailOpen.open(this, detail) },
-            onLongClick = { detail -> DetailActions.show(this, detail) { reloadAsync() } }
-        )
-        binding.rvList.layoutManager = LinearLayoutManager(this)
-        binding.rvList.adapter = adapter
-
-        binding.tvTitle.setOnClickListener { showModeDialog() }
-        binding.imgMore.setOnClickListener { showModeDialog() }
-        binding.fab.setOnClickListener { DetailCreateActivity.start(this) }
-
-        lifecycleScope.launch { load() }
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putInt(STATE_MODE, mode)
+        super.onSaveInstanceState(outState)
     }
 
-    // ---------------- 数据 ----------------
-
-    private suspend fun load() {
-        val found = store.account(accountId)
-        if (found == null) {
-            finish()
-            return
-        }
-        account = found
-        pageTitle = found.name
-        reload()
+    override fun onResume() {
+        super.onResume()
+        // 新增、编辑和返回都从数据库刷新，保留本页选择的核对状态。
+        reloadAsync()
     }
 
     private fun reloadAsync() {
-        lifecycleScope.launch { reload() }
+        loading?.cancel()
+        loading = lifecycleScope.launch {
+            val entity = repository.account(accountId)
+            if (entity == null || entity.isDelete) {
+                finish()
+                return@launch
+            }
+            val rows = repository.detailsOf(accountId)
+            renderer.accountNames = repository.accounts().associate { it.id to it.name }
+            account = entity
+            details = rows
+            balance = AccountRepository.balanceOf(accountId, rows)
+            val checked = rows.count(ExtraReconciliation::isChecked)
+            counts = listOf(rows.size - checked, checked, rows.size)
+            showFilteredRows()
+        }
     }
 
-    private suspend fun reload() {
-        val entity = account ?: return
-        val all = store.details()
-            .filter { it.accountId == entity.id || it.account2Id == entity.id }
-        details = all
-        balance = AccountRepository.balanceOf(entity.id, all)
-        val accounts = store.accounts().associateBy { it.id }
-        renderer.accountNames = accounts.mapValues { it.value.name }
-        renderer.subCategoryIcons = database.subCategoryDao().all().associate { it.id to it.icon }
-
-        updateTitle()
-        updateSubtitle(entity)
-        adapter.submit(filtered())
-    }
-
-    private fun filtered(): List<DetailEntity> {
-        val visible = when (mode) {
-            MODE_CHECKED -> details.filter { ExtraReconciliation.isChecked(it) }
+    private fun showFilteredRows() {
+        val filtered = when (mode) {
+            MODE_CHECKED -> details.filter(ExtraReconciliation::isChecked)
             MODE_ALL -> details
-            else -> details.filterNot { ExtraReconciliation.isChecked(it) }
+            else -> details.filterNot(ExtraReconciliation::isChecked)
         }
-        return visible.sortedWith(
-            compareByDescending<DetailEntity> { it.time }.thenByDescending { it.id }
-        )
+        adapter.submit(filtered)
     }
 
-    private fun updateTitle() {
-        binding.tvTitle.text = titles.getOrElse(mode) { titles.first() }
-        val background: Int
-        val foreground: Int
-        when (mode) {
-            MODE_CHECKED -> {
-                background = ContextCompat.getColor(this, R.color.icon_type_green)
-                foreground = ContextCompat.getColor(this, R.color.md_theme_onPrimary)
-            }
-            MODE_ALL -> {
-                background = ContextCompat.getColor(this, R.color.md_theme_secondary)
-                foreground = ContextCompat.getColor(this, R.color.md_theme_onSecondary)
-            }
-            else -> {
-                background = ContextCompat.getColor(this, R.color.md_theme_error)
-                foreground = ContextCompat.getColor(this, R.color.md_theme_onError)
-            }
-        }
-        binding.layoutTitle.setBackgroundColor(background)
-        binding.tvTitle.setTextColor(foreground)
-        binding.imgMore.imageTintList = ColorStateList.valueOf(foreground)
-    }
-
-    /** 副标题：普通账户显示余额，信用账户显示可用额度（额度 + 余额）。 */
-    private fun updateSubtitle(entity: AccountEntity) {
-        val compact = Settings.get(this).amountCompact
-        val text = if (AccountTypes.isCredit(entity.type)) {
-            getString(R.string.account_create_credit_limit_balance) + " " +
-                AmountUtils.display(balance + entity.maxLimit, compact)
-        } else {
-            getString(R.string.account_create_amount) + " " +
-                AmountUtils.display(balance, compact)
-        }
-        setActionBarSubtitle(text)
-    }
-
-    // ---------------- 交互 ----------------
-
-    private fun showModeDialog() {
-        val names = resources.getStringArray(R.array.account_reconciliation)
-        val items = ArrayList<CharSequence>(names.size + 1)
-        names.forEach { items.add(it) }
-        items.add(EXTRA_ADJUST)
-        chooseOne(getString(R.string.account_reconciliation), items, -1) { which ->
-            when (which) {
-                0, 1, 2 -> {
-                    mode = which
-                    reloadAsync()
+    @Composable
+    override fun Content() {
+        val entity = account
+        ListPage(getString(R.string.account_reconciliation), actions = {
+            if (entity != null) {
+                GlassIconButton(onClick = ::showActions) {
+                    Icon(painterResource(R.drawable.ot_more), getString(R.string.detail_option_more),
+                        Modifier.size(24.dp), tint = MiuixTheme.colorScheme.onSurface)
                 }
-                3 -> confirmMarkAll(true)
-                4 -> confirmMarkAll(false)
-                else -> showBalanceAdjustDialog()
+            }
+        }) {
+            if (entity == null) return@ListPage
+            AccountSummary(entity)
+            val labels = listOf(R.string.account_reconciliation_uncheck, R.string.account_reconciliation_checked,
+                R.string.detail_type_all)
+            LedgerSegments(
+                tabs = labels.mapIndexed { index, label -> getString(label) + " " + counts[index] },
+                selectedMode = mode,
+                modifier = Modifier.padding(vertical = 10.dp)
+            ) { selected ->
+                mode = selected
+                showFilteredRows()
+            }
+            ReconciliationList()
+        }
+    }
+
+    @Composable
+    private fun AccountSummary(entity: AccountEntity) {
+        val colors = MiuixTheme.colorScheme
+        val credit = AccountTypes.isCredit(entity.type)
+        val label = if (credit) R.string.account_create_credit_limit_balance else R.string.account_create_amount
+        val amount = if (credit) AccountCredit.available(entity, balance) else balance
+        val settings = Settings.get(this)
+        val value = when {
+            settings.hideAmount -> getString(R.string.account_hide_amount)
+            settings.amountCompact -> AmountUtils.compactGrouped(amount)
+            else -> AmountUtils.grouped(amount)
+        }
+        Card {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                AndroidView(factory = { ImageView(it) }, update = { AccountIconBinder.bind(it, entity) },
+                    modifier = Modifier.size(42.dp).background(colors.primary.copy(.07f), CircleShape).padding(6.dp))
+                Text(entity.name, Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.Medium,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+                    Text(getString(label), fontSize = 13.sp, color = colors.onSurfaceVariantSummary)
+                    AmountLabel(value, Modifier.fillMaxWidth(), size = 20.sp, align = TextAlign.End)
+                }
             }
         }
+    }
+
+    @Composable
+    private fun ReconciliationList() {
+        val backdrop = rememberLayerBackdrop()
+        Box(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().layerBackdrop(backdrop).background(MiuixTheme.colorScheme.surface)) {
+                AndroidView(factory = { context ->
+                    RecyclerView(context).apply {
+                        id = R.id.rv_list
+                        layoutManager = LinearLayoutManager(context)
+                        adapter = this@AccountDetailCheckActivity.adapter
+                        clipToPadding = false
+                        setPadding(0, 0, 0, WidgetUtils.dp(context, 88f))
+                    }
+                }, modifier = Modifier.fillMaxSize())
+                if (counts[mode] == 0) {
+                    val message = when {
+                        counts[MODE_ALL] == 0 -> R.string.chart_detail_empty_tip_account
+                        mode == MODE_CHECKED -> R.string.account_reconciliation_empty_checked
+                        else -> R.string.account_reconciliation_empty_unchecked
+                    }
+                    AndroidView(factory = { EmptyView(it) }, update = { it.setText(message) },
+                        modifier = Modifier.fillMaxWidth().align(Alignment.Center).padding(bottom = 76.dp))
+                }
+            }
+            val alignment = when (Settings.get(this@AccountDetailCheckActivity).fabPosition) {
+                1 -> Alignment.BottomCenter
+                2 -> Alignment.BottomStart
+                else -> Alignment.BottomEnd
+            }
+            LedgerAddButton(backdrop, onClick = {
+                DetailCreateActivity.startForAccount(this@AccountDetailCheckActivity, accountId)
+            }, modifier = Modifier.align(alignment).padding(horizontal = 4.dp, vertical = 2.dp))
+        }
+    }
+
+    private fun showActions() {
+        showLedgerActions(getString(R.string.account_reconciliation), listOf(
+            LedgerAction(getString(R.string.account_reconciliation_confirm_title), R.drawable.ot_check) {
+                confirmMarkAll(true)
+            },
+            LedgerAction(getString(R.string.account_reconciliation_not_confirm_title), R.drawable.ot_cycle) {
+                confirmMarkAll(false)
+            },
+            LedgerAction(getString(R.string.account_reconciliation_adjust), R.drawable.ot_calc, run = ::showBalanceAdjustDialog)
+        ), subtitle = account?.name)
     }
 
     private fun confirmMarkAll(checked: Boolean) {
@@ -182,7 +226,9 @@ class AccountDetailCheckActivity : GlassViewActivity() {
         val message = if (checked) R.string.account_reconciliation_confirm_msg else R.string.account_reconciliation_not_confirm_msg
         showLedgerMessage(getText(title), getText(message)) {
             lifecycleScope.launch {
-                val count = ExtraReconciliation.markAll(database, details, checked)
+                val count = database.withTransaction {
+                    ExtraReconciliation.markAll(database, repository.detailsOf(accountId), checked)
+                }
                 if (count <= 0) {
                     toast(getString(R.string.account_reconciliation_no_tip))
                 } else {
@@ -194,15 +240,20 @@ class AccountDetailCheckActivity : GlassViewActivity() {
                         )
                     )
                 }
-                reload()
+                reloadAsync()
             }
         }
     }
 
     private fun toggleCheck(detail: DetailEntity, checked: Boolean) {
         lifecycleScope.launch {
-            ExtraReconciliation.setChecked(database, detail, checked)
-            reload()
+            database.withTransaction {
+                val current = database.detailDao().findById(detail.id) ?: return@withTransaction
+                if (!current.isDelete && (current.accountId == accountId || current.account2Id == accountId)) {
+                    ExtraReconciliation.setChecked(database, current, checked)
+                }
+            }
+            reloadAsync()
         }
     }
 
@@ -220,14 +271,15 @@ class AccountDetailCheckActivity : GlassViewActivity() {
                     val settings = Settings.get(this@AccountDetailCheckActivity)
                     var bookId = settings.currentBookId
                     if (bookId <= 0L) {
-                        bookId = store.bookId()
+                        bookId = repository.bookId()
                         settings.currentBookId = bookId
                     }
-                    val repository = AccountRepository(database)
-                    repository.addBalanceChangeDetail(entity, delta, bookId)
-                    repository.recomputeBalance(entity.id)
+                    database.withTransaction {
+                        repository.addBalanceChangeDetail(entity, delta, bookId)
+                        repository.recomputeBalance(entity.id)
+                    }
                     toast(getString(R.string.account_balance_edit_tip, AmountUtils.trim(delta)))
-                    reload()
+                    reloadAsync()
                 }
             }
         }
@@ -242,7 +294,7 @@ class AccountDetailCheckActivity : GlassViewActivity() {
         private const val MODE_UNCHECKED = 0
         private const val MODE_CHECKED = 1
         private const val MODE_ALL = 2
-        private const val EXTRA_ADJUST = "按实际余额校正"
+        private const val STATE_MODE = "reconciliation.mode"
 
         fun create(context: Context, accountId: Long): Intent =
             Intent(context, AccountDetailCheckActivity::class.java).putExtra(EXTRA_ID, accountId)

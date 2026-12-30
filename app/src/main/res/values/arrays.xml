@@ -8,18 +8,6 @@
         <item>始终显示</item>
         <item>100天内</item>
     </string-array>
-    <string-array name="account_reconciliation">
-        <item>显示未核对明细</item>
-        <item>显示已核对明细</item>
-        <item>显示全部明细</item>
-        <item>全部标记为已核对</item>
-        <item>全部标记为未核对</item>
-    </string-array>
-    <string-array name="account_reconciliation_title">
-        <item>未核对的明细</item>
-        <item>已核对的明细</item>
-        <item>全部明细</item>
-    </string-array>
     <string-array name="account_type_edit">
         <item>@string/action_edit</item>
         <item>@string/action_delete</item>
