@@ -147,6 +147,7 @@ object ExtraAccountIcons {
         ExtraIcon("厦门银行", R.drawable.ic_bank_xiamen),
         ExtraIcon("兴业银行", R.drawable.bank_16),
         ExtraIcon("邮政储蓄", R.drawable.bank_11),
+        ExtraIcon("众安银行", R.drawable.za_bank),
         ExtraIcon("众邦银行", R.drawable.ic_bank_zbyh),
         ExtraIcon("珠海华润银行", R.drawable.ic_bank_zhhr),
         ExtraIcon("招商银行", R.drawable.bank_3),
@@ -274,6 +275,7 @@ object ExtraAccountIcons {
         131 -> R.drawable.ic_bank_wlmq
         132 -> R.drawable.ic_bank_zhhr
         133 -> R.drawable.ic_bank_klyh
+        134 -> R.drawable.za_bank
         500 -> R.drawable.bank_hb
         501 -> R.drawable.bank_mt
         502 -> R.drawable.bank_jd

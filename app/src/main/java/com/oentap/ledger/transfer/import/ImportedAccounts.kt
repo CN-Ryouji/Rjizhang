@@ -25,6 +25,9 @@ private val institutions = buildList {
             val icon = ExtraAccountIcons.bankKey(item.id) ?: continue
             add(Institution(item.name, type, icon))
             if (item.name != icon) add(Institution(icon, type, icon))
+            for (alias in ExtraBanks.aliases[item.name].orEmpty()) {
+                add(Institution(alias, type, icon))
+            }
         }
     }
     add(Institution("万事达", TYPE_DEBIT, "万事达卡"))

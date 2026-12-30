@@ -28,7 +28,7 @@ object AccountBanks {
         "平安银行", "浦发银行", "青岛银行", "青海银行", "齐鲁银行", "上海银行",
         "盛京银行", "山西银行", "苏州银行", "台州银行", "乌鲁木齐银行", "网商银行",
         "微众银行", "温州银行", "西安银行", "厦门银行", "兴业银行", "邮政储蓄",
-        "众邦银行", "珠海华润银行", "招商银行", "浙商银行", "中国银行", "中信银行",
+        "众安银行", "众邦银行", "珠海华润银行", "招商银行", "浙商银行", "中国银行", "中信银行",
         "中原银行", "郑州银行"
     )
 
@@ -89,6 +89,7 @@ object AccountBanks {
             "厦门银行" to R.drawable.ic_bank_xiamen,
             "兴业银行" to R.drawable.bank_16,
             "邮政储蓄" to R.drawable.bank_11,
+            "众安银行" to R.drawable.za_bank,
             "众邦银行" to R.drawable.ic_bank_zbyh,
             "珠海华润银行" to R.drawable.ic_bank_zhhr,
             "招商银行" to R.drawable.bank_3,

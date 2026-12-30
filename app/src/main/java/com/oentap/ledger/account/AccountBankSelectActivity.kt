@@ -14,6 +14,7 @@ import com.oentap.ledger.R
 import com.oentap.ledger.core.base.XxActivity
 import com.oentap.ledger.databinding.AccountTypeListItemBinding
 import com.oentap.ledger.databinding.AccountTypeSelectActivityBinding
+import com.oentap.ledger.extra.ExtraBanks
 
 /**
  * 新增账户 - 选择银行 / 机构（原版 account/AccountBankSelectActivity）。
@@ -79,7 +80,7 @@ class AccountBankSelectActivity : XxActivity() {
         query = keyword.trim()
         // 原版过滤保留末尾「自定义」行，点它时用搜索词作为账户名
         val list = if (query.isEmpty()) all else all.filter {
-            it.name.contains(query) || it.name == "自定义"
+            ExtraBanks.matches(it.name, query) || it.name == "自定义"
         }
         adapter.update(list)
     }

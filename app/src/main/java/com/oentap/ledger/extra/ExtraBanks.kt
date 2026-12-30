@@ -12,6 +12,16 @@ object ExtraBanks {
     /** 自定义项（原版固定最后一项）。 */
     const val CUSTOM_ID = 28
 
+    internal val aliases = mapOf("众安银行" to listOf("眾安銀行", "ZABank"))
+
+    internal fun matches(name: String, query: String): Boolean {
+        if (name.contains(query, ignoreCase = true)) return true
+        val compact = query.replace(" ", "")
+        return aliases.any { (bank, names) ->
+            name.startsWith(bank) && names.any { it.contains(compact, ignoreCase = true) }
+        }
+    }
+
     internal val deposits: List<ExtraBankItem> = listOf(
         ExtraBankItem("北京银行", 1, 'B'),
         ExtraBankItem("百信银行", 121, 'B'),
@@ -67,6 +77,7 @@ object ExtraBanks {
         ExtraBankItem("厦门银行", 110, 'X'),
         ExtraBankItem("兴业银行", 22, 'X'),
         ExtraBankItem("邮政储蓄银行", 23, 'Y'),
+        ExtraBankItem("众安银行", 134, 'Z'),
         ExtraBankItem("众邦银行", 124, 'Z'),
         ExtraBankItem("珠海华润银行", 132, 'Z'),
         ExtraBankItem("招商银行", 24, 'Z'),

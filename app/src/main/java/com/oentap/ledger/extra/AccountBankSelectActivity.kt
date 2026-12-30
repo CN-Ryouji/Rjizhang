@@ -68,7 +68,7 @@ class AccountBankSelectActivity : XxActivity() {
     private fun BankList() {
         val state = rememberLazyListState()
         val sections = remember(query) {
-            all.dropLast(1).filter { it.name.contains(query, ignoreCase = true) }
+            all.dropLast(1).filter { ExtraBanks.matches(it.name, query) }
                 .groupBy { it.initial }.toList()
         }
         val positions = remember(sections) {

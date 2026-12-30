@@ -14,7 +14,7 @@ data class ExtraAccountRow(
     val balance: Double
 )
 
-/** 账户读写（账户扩展页共用；底层复用 [AccountRepository]，这里只补排序 / 隐藏 / 分组相关）。 */
+/** 账户扩展页共用的读写与排序。 */
 class ExtraAccountStore(private val db: AppDatabase) {
 
     private val repository = AccountRepository(db)
@@ -78,9 +78,6 @@ class ExtraAccountStore(private val db: AppDatabase) {
     }
 
     suspend fun update(account: AccountEntity) = repository.update(account)
-
-    suspend fun setHide(account: AccountEntity, hide: Boolean) =
-        repository.update(account.copy(isHide = hide))
 }
 
 /**

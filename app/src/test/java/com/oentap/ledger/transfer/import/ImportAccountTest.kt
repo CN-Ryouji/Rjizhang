@@ -18,6 +18,19 @@ class ImportAccountTest {
         }
     }
 
+    @Test fun zaBankIsSearchableAndUsesTheSameIconForBothAccountTypes() {
+        for (type in listOf(AccountEntity.TYPE_DEBIT, AccountEntity.TYPE_CREDIT)) {
+            val banks = ExtraBanks.listOf(type)
+            val za = banks.single { it.name.startsWith("众安银行") }
+            assertEquals('Z', za.initial)
+            assertEquals("众安银行", ExtraAccountIcons.bankKey(za.id))
+            assertNotEquals(ExtraAccountIcons.drawableOfKey("众邦银行"), ExtraAccountIcons.bankDrawable(type, za.id))
+            for (query in listOf("众安", "眾安銀行", "ZA Bank", "zabank")) {
+                assertEquals(za, banks.single { ExtraBanks.matches(it.name, query) })
+            }
+        }
+    }
+
     @Test fun preservesNamesAndRecognizesSpecificProductsBeforeTheirPlatforms() {
         fun check(name: String, type: Int, icon: String) {
             val account = BillAccount(name, false).suggestAccount()
@@ -32,6 +45,9 @@ class ImportAccountTest {
         check("微信 零钱通", AccountEntity.TYPE_NET, "零钱通")
         check("中国建设银行信用卡 (1234)", AccountEntity.TYPE_CREDIT, "建设银行")
         check("中国银行储蓄卡（外币）", AccountEntity.TYPE_DEBIT, "中国银行")
+        check("香港眾安銀行", AccountEntity.TYPE_DEBIT, "众安银行")
+        check("ZA Bank (1234)", AccountEntity.TYPE_DEBIT, "众安银行")
+        check("众安银行信用卡", AccountEntity.TYPE_CREDIT, "众安银行")
         check("万事达储蓄卡", AccountEntity.TYPE_DEBIT, "万事达卡")
         check("示例银行储蓄卡", AccountEntity.TYPE_DEBIT, "储蓄卡")
         check("家庭备用金", AccountEntity.TYPE_CASH, "现金")
