@@ -15,6 +15,7 @@ import com.oentap.ledger.data.entity.SubCategoryEntity
 import com.oentap.ledger.data.entity.TagEntity
 import com.oentap.ledger.data.repo.LedgerRepository
 import com.oentap.ledger.transfer.TransferPrefs
+import kotlinx.coroutines.CancellationException
 import java.io.File
 import java.util.UUID
 
@@ -29,6 +30,29 @@ import java.util.UUID
  * - 导入批次存 Room `import_batch`（备份快照 v7 起一并保存）。
  */
 class ImportEngine(private val db: AppDatabase) {
+
+    /** 预览时套用目标账本的分类规则，按与导入一致的口径标出疑似重复项。 */
+    internal suspend fun preview(data: ImportSession.PendingImport): List<ParsedRow> {
+        val resolver = Resolver(db, data.options.bookId)
+        val existing = existingKeys(data.options)
+        return data.result.rows.map { row ->
+            val category = resolver.mappedCategory(row)
+            row.copy(
+                sourceText = row.ruleText,
+                categoryName = category?.third ?: row.categoryName,
+                itemName = category?.fourth ?: row.itemName,
+                duplicate = row.duplicate || (existing.isNotEmpty() &&
+                    importDupKey(row.time, row.amount, row.detailType) in existing)
+            )
+        }
+    }
+
+    private suspend fun existingKeys(options: ImportOptions): Set<String> {
+        if (!options.checkDuplicate) return emptySet()
+        return db.detailDao().listRange(options.bookId, 0L, Long.MAX_VALUE).mapTo(HashSet()) {
+            importDupKey(it.time, it.amount, it.detailType)
+        }
+    }
 
     suspend fun needsAccountMapping(result: ParseResult, bookId: Long): Boolean {
         val existing = db.accountDao().all()
@@ -87,11 +111,7 @@ class ImportEngine(private val db: AppDatabase) {
         result: ParseResult,
         options: ImportOptions
     ): ImportResult {
-        val imported = if (result.autoCreateAccounts) {
-            db.withTransaction { saveRows(context, result, options) }
-        } else {
-            saveRows(context, result, options)
-        }
+        val imported = db.withTransaction { saveRows(context, result.forImport(options.onlySpeedingIncome), options) }
         com.oentap.ledger.appwidget.AppWidgetRefresher.refresh()
         return imported
     }
@@ -103,12 +123,7 @@ class ImportEngine(private val db: AppDatabase) {
 
         // 疑似重复索引：目标账本内「同一天 + 同金额 + 同收支类型」。
         // 原版 s4/a.java:339-342 命中也只打 sameImport 标记、照常进列表，绝不丢行。
-        val existing = HashSet<String>()
-        if (options.checkDuplicate) {
-            db.detailDao().listRange(bookId, 0L, Long.MAX_VALUE).forEach { detail ->
-                existing.add(importDupKey(detail.time, detail.amount, detail.detailType))
-            }
-        }
+        val existing = existingKeys(options)
 
         val insertedIds = ArrayList<Long>(result.rows.size)
         var duplicate = 0
@@ -121,12 +136,6 @@ class ImportEngine(private val db: AppDatabase) {
         val currencyTable = com.oentap.ledger.extra.ExtraCurrencyTable.of(db, bookCurrency)
 
         result.rows.forEach { row ->
-            if (options.onlySpeedingIncome &&
-                row.detailType != DetailEntity.TYPE_SPEEDING &&
-                row.detailType != DetailEntity.TYPE_INCOME
-            ) {
-                return@forEach
-            }
             // 命中只是标记（原版 sameImport），该行仍然照常导入
             val duplicateRow = options.checkDuplicate &&
                 existing.contains(importDupKey(row.time, row.amount, row.detailType))
@@ -137,11 +146,14 @@ class ImportEngine(private val db: AppDatabase) {
             try {
                 // 原版 s4/a.java:242-252：先按「交易描述」查用户记住的分类规则，
                 // 命中直接用；否则才走名称匹配 / 父分类。
-                val ruleKey = row.sourceText.ifBlank { itemName.ifBlank { categoryName } }
-                val mapped = resolver.mappedCategory(detailType, ruleKey)
+                val mapped = resolver.mappedCategory(row)
                 val item = mapped ?: resolver.subCategory(detailType, categoryName, itemName)
                 // 原版 e()/l()：转账/借贷小类必须是应用内已有的，缺失时 n() 返回 null，整行不导入
-                if (item == null) return@forEach
+                if (item == null) {
+                    failed++
+                    failedLines.add("第 " + row.lineNo + " 行，找不到对应分类")
+                    return@forEach
+                }
                 val accountId = resolver.accountId(row.account)
                 val account2Id = row.secondAccount?.let { resolver.accountId(it) } ?: 0L
                 val tagIds = row.tagNames.map { resolver.tagId(it) }.filter { it > 0 }
@@ -231,7 +243,7 @@ class ImportEngine(private val db: AppDatabase) {
                 affectedAccounts.add(accountId)
                 if (account2Id > 0) affectedAccounts.add(account2Id)
             } catch (e: Exception) {
-                if (result.autoCreateAccounts) throw e
+                if (e is CancellationException || result.autoCreateAccounts) throw e
                 failed++
                 failedLines.add(if (row.lineNo > 0) "第 " + row.lineNo + " 行" else "第 " + (failedLines.size + 1) + " 条")
             }
@@ -242,7 +254,7 @@ class ImportEngine(private val db: AppDatabase) {
             try {
                 repository.recomputeAccountBalance(accountId)
             } catch (e: Exception) {
-                if (result.autoCreateAccounts) throw e
+                if (e is CancellationException || result.autoCreateAccounts) throw e
                 // 余额重算失败不影响导入本身
             }
         }
@@ -349,38 +361,21 @@ class ImportEngine(private val db: AppDatabase) {
             id
         }
 
-        /** 已记住的「交易描述 → 分类」规则（原版 ImportTypeMapEntity）；未命中返回 null。 */
-        private var typeMap: Map<String, ImportTypeMapEntity>? = null
+        private val rules = mutableMapOf<Int, Map<String, Long>>()
+        private val mappedItems = mutableMapOf<Pair<Int, Long>, Quadruple>()
 
-        private suspend fun typeMapOf(detailType: Int): Map<String, ImportTypeMapEntity> {
-            typeMap?.let { map ->
-                // 不同 detailType 会一起缓存：键前缀带上类型
-                return map.filterKeys { it.startsWith(detailType.toString() + "|") }
-                    .mapKeys { it.key.substringAfter("|") }
-            }
-            val all = try {
-                db.importTypeMapDao().all()
-            } catch (e: Exception) {
-                emptyList()
-            }
-            typeMap = all.associateBy { it.detailType.toString() + "|" + it.text }
-            return typeMap!!
-                .filterKeys { it.startsWith(detailType.toString() + "|") }
-                .mapKeys { it.key.substringAfter("|") }
-        }
-
-        /**
-         * 查「交易描述 → 分类」规则（原版 s4/a.java:242-252 的 ImportTypeMapEntity 查询）。
-         * 命中后返回 (一级 id, 二级 id, 一级名, 二级名)，分类被删则忽略该规则。
-         */
-        suspend fun mappedCategory(detailType: Int, text: String): Quadruple? {
-            val key = text.trim()
-            if (key.isEmpty()) return null
-            val hit = typeMapOf(detailType)[key] ?: return null
-            val sub = db.subCategoryDao().find(hit.itemTypeId) ?: return null
-            val parent = db.categoryDao().find(sub.categoryId) ?: return null
-            if (sub.isDelete || parent.isDelete || parent.detailType != detailType) return null
-            return Quadruple(parent.id, sub.id, parent.name, sub.name)
+        /** 本批手选优先于保存的规则，未勾选「记住」时也会生效。 */
+        suspend fun mappedCategory(row: ParsedRow): Quadruple? {
+            val itemId = row.selectedItemId ?: rules.getOrPut(row.detailType) {
+                db.importTypeMapDao().list(bookId, row.detailType).associate { it.text to it.itemTypeId }
+            }[row.ruleText] ?: return null
+            if (itemId <= 0L) return null
+            val cacheKey = row.detailType to itemId
+            mappedItems[cacheKey]?.let { return it }
+            val sub = allSubs().firstOrNull { it.id == itemId } ?: return null
+            val parent = allCategories().firstOrNull { it.id == sub.categoryId && it.detailType == row.detailType }
+                ?: return null
+            return Quadruple(parent.id, sub.id, parent.name, sub.name).also { mappedItems[cacheKey] = it }
         }
 
         /** 用户在预览页确认分类后调用：「记住此规则」（对应原版 ImportTypeDialog 的 ckb）。 */
@@ -402,7 +397,7 @@ class ImportEngine(private val db: AppDatabase) {
                 )
             )
             // 本批后续行立即生效
-            typeMap = null
+            rules.remove(detailType)
         }
 
         /**

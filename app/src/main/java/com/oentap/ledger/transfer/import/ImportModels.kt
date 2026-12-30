@@ -84,8 +84,12 @@ data class ParsedRow(
     /** 账单图片地址（原版模板「图片」列，最多 4 个 http/https 地址）。 */
     val images: List<String> = emptyList(),
     /** 原文件行号（1 起，便于提示「第 N 行解析失败」）。 */
-    val lineNo: Int = 0
+    val lineNo: Int = 0,
+    /** 预览时手动选择的子类。0 表示选中的大类尚无子类。 */
+    val selectedItemId: Long? = null
 ) {
+    val ruleText get() = sourceText.ifBlank { itemName.ifBlank { categoryName } }.trim()
+
     private val borrowIn get() = detailType == DetailEntity.TYPE_BORROW && (itemName == "借入" || itemName == "收款")
 
     val account get() = BillAccount(accountName.trim(), borrowIn)
@@ -128,6 +132,15 @@ data class ParseResult(
     val warning: String? = null
 ) {
     val isEmpty: Boolean get() = rows.isEmpty()
+    /** 账户关联、预览及最终写入使用相同的明细范围。 */
+    fun forImport(onlySpeedingIncome: Boolean): ParseResult {
+        if (!onlySpeedingIncome) return this
+        val included = rows.filter {
+            it.detailType == DetailEntity.TYPE_SPEEDING || it.detailType == DetailEntity.TYPE_INCOME
+        }
+        return copy(rows = included, skipped = skipped + rows.size - included.size)
+    }
+
     val autoCreateAccounts: Boolean get() = fileName.endsWith(".xls", ignoreCase = true)
     val accounts: Set<BillAccount> get() = buildSet {
         for (row in rows) {

@@ -14,7 +14,6 @@ import com.oentap.ledger.ui.ledgerContent
 import com.oentap.ledger.transfer.lch.LchImportActivity
 import com.oentap.ledger.R
 import com.oentap.ledger.core.Settings
-import com.oentap.ledger.core.base.BaseActivity
 import com.oentap.ledger.core.base.XxFragment
 import com.oentap.ledger.data.AppDatabase
 import com.oentap.ledger.data.entity.AccountBookEntity
@@ -22,6 +21,7 @@ import com.oentap.ledger.databinding.SettingImportFragmentBinding
 import com.oentap.ledger.transfer.ExportImportActivity
 import com.oentap.ledger.transfer.TransferPrefs
 import com.oentap.ledger.transfer.TransferUi
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -191,47 +191,34 @@ class ImportFragment : XxFragment<SettingImportFragmentBinding>() {
             return
         }
         parsing = true
-        val activity = activity as? BaseActivity
         val appContext = requireContext().applicationContext
-        activity?.showLoadingDialog(R.string.setting_importing)
         viewLifecycleOwner.lifecycleScope.launch {
-            val loaded = try {
-                withContext(Dispatchers.IO) {
-                    val name = if (fileName.isNotEmpty()) fileName else {
-                        TableReader.displayName(appContext, uri, "账单文件")
-                    }
-                    name to TableReader.read(appContext, uri, name)
+            try {
+                val name = fileName.ifEmpty { TableReader.displayName(appContext, uri, "账单文件") }
+                validateFile(name)?.let {
+                    TransferUi.toast(context, it)
+                    return@launch
                 }
+                val selected = source
+                val onlySi = (selected == ImportSource.WECHAT || selected == ImportSource.ALIPAY) &&
+                    prefs.importOnlySpeedingIncome
+                val parsed = withContext(Dispatchers.IO) {
+                    val tables = TableReader.read(appContext, uri, name)
+                    val raw = BillParser.parse(selected, name, tables, null)
+                    ImportEngine(db).filterResolvable(raw.forImport(onlySi))
+                }
+                if (parsed.isEmpty) {
+                    TransferUi.toast(context, parsed.warning ?: parseErrorMessage())
+                    return@launch
+                }
+                onParsed(parsed, onlySi)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                null
-            }
-            parsing = false
-            activity?.dismissLoadingDialog()
-            if (!isAdded) return@launch
-            if (loaded == null) {
                 TransferUi.toast(context, parseErrorMessage())
-                return@launch
+            } finally {
+                parsing = false
             }
-            val (name, tables) = loaded
-            val error = validateFile(name)
-            if (error != null) {
-                TransferUi.toast(context, error)
-                return@launch
-            }
-            val parsed = try {
-                withContext(Dispatchers.IO) {
-                    val raw = BillParser.parse(source, name, tables, null)
-                    ImportEngine(AppDatabase.get(appContext)).filterResolvable(raw)
-                }
-            } catch (e: Exception) {
-                null
-            }
-            if (!isAdded) return@launch
-            if (parsed == null || parsed.rows.isEmpty()) {
-                TransferUi.toast(context, parsed?.warning ?: parseErrorMessage())
-                return@launch
-            }
-            onParsed(parsed)
         }
     }
 
@@ -260,22 +247,20 @@ class ImportFragment : XxFragment<SettingImportFragmentBinding>() {
     }
 
     /** 解析成功：小星账单先弹「多账本提示」，然后进入关联账户 / 预览。 */
-    private suspend fun onParsed(parsed: ParseResult) {
+    private suspend fun onParsed(parsed: ParseResult, onlySi: Boolean) {
         if (source == ImportSource.XXJZ) {
             val bookName = books.firstOrNull { it.id == bookId }?.name.orEmpty()
             requireContext().showLedgerMessage(requireContext().getText(R.string.import_xxjz_tip),
                 getString(R.string.import_xxjz_tip_content, bookName),
                 requireContext().getText(R.string.import_xxjz_tip_btn)) {
-                viewLifecycleOwner.lifecycleScope.launch { continueImport(parsed) }
+                viewLifecycleOwner.lifecycleScope.launch { continueImport(parsed, onlySi) }
             }
             return
         }
-        continueImport(parsed)
+        continueImport(parsed, onlySi)
     }
 
-    private suspend fun continueImport(parsed: ParseResult) {
-        val onlySi = (source == ImportSource.WECHAT || source == ImportSource.ALIPAY) &&
-            prefs.importOnlySpeedingIncome
+    private suspend fun continueImport(parsed: ParseResult, onlySi: Boolean) {
         val options = ImportOptions(
             bookId = bookId,
             bookName = books.firstOrNull { it.id == bookId }?.name.orEmpty(),

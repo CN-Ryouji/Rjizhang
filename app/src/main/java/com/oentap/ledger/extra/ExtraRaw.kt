@@ -98,14 +98,14 @@ internal object ExtraRaw {
 
     // ---------------- 回收站：数量统计 ----------------
 
-    /** 返回 [账户数, 明细数, 账本数]（与 RecycleTypeViewModel 的三个角标一致）。 */
-    fun deletedCounts(context: Context): LongArray {
+    /** 账户、账本按全部统计，明细与回收站列表一样只统计当前账本。 */
+    fun deletedCounts(context: Context, bookId: Long): LongArray {
         val database = db(context) ?: return longArrayOf(0, 0, 0)
         val account = count(
             database,
             "SELECT COUNT(*) FROM account WHERE isDelete = 1 AND deleteState <> 2"
         )
-        val detail = count(database, "SELECT COUNT(*) FROM detail WHERE isDelete = 1")
+        val detail = count(database, "SELECT COUNT(*) FROM detail WHERE isDelete = 1 AND bookId = $bookId")
         val book = count(database, "SELECT COUNT(*) FROM account_book WHERE isDelete = 1")
         return longArrayOf(account, detail, book)
     }

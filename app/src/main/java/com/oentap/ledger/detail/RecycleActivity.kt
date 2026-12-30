@@ -1,118 +1,70 @@
 package com.oentap.ledger.detail
 
-import com.oentap.ledger.ui.showLedgerMessage
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
-import android.os.Bundle
+import android.graphics.Color
 import android.view.View
-import android.widget.Toast
-import androidx.lifecycle.lifecycleScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.viewinterop.AndroidView
 import com.oentap.ledger.R
-import com.oentap.ledger.core.Settings
-import com.oentap.ledger.core.base.GlassViewActivity
-import com.oentap.ledger.data.AppDatabase
-import com.oentap.ledger.databinding.RecycleListActivityBinding
-import com.oentap.ledger.widget.CommonLinearLayoutManager
-import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.launch
+import com.oentap.ledger.data.entity.DetailEntity
+import com.oentap.ledger.data.repo.LedgerRepository
+import com.oentap.ledger.databinding.DetailListItemBinding
+import com.oentap.ledger.extra.RecycleListPage
+import com.oentap.ledger.extra.recycleBookId
 
-/**
- * 回收站「已删除明细」页（原版 setting/recycle/RecycleForDetailActivity）。
- *
- * 布局：res/layout/recycle_list_activity.xml（空态 EmptyView + 底部「全选/彻底删除/还原数据」）
- * - 列表数据：DetailDao.observeRecycleBin(bookId)（isDelete = 1）
- * - 还原：DetailDao.restore(id)；彻底删除：DetailDao.deleteForever(id)
- */
-class RecycleActivity : GlassViewActivity() {
+class RecycleActivity : RecycleListPage<DetailEntity>(R.string.recycle_label_detail, "笔明细", { it.id }) {
+    private val renderer = DetailRowRenderer(showDate = true)
+    private var bookId = 0L
 
-    private lateinit var binding: RecycleListActivityBinding
-    private lateinit var adapter: RecycleDetailAdapter
-
-    private var bookId: Long = 0L
-
-    override fun initContentView() {
-        binding = RecycleListActivityBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+    override suspend fun load() {
+        bookId = recycleBookId(this)
+        renderer.accountNames = database.accountDao().all().associate { it.id to it.name }
+        database.detailDao().observeRecycleBin(bookId).collect { submit(it) }
     }
 
-    override fun initView(savedInstanceState: Bundle?) {
-        bookId = Settings.get(this).currentBookId
-        pageTitle = getString(R.string.recycle_label_detail)
+    @Composable
+    override fun RowContent(item: DetailEntity) {
+        // 外层统一提供选择和高亮，明细行仍沿用金额、日期、标签、照片和隐藏金额等显示设置。
+        AndroidView(
+            modifier = Modifier.fillMaxWidth(),
+            factory = {
+                val binding = DetailListItemBinding.inflate(layoutInflater)
+                binding.selectionSlot.visibility = View.GONE
+                binding.detailDivider.visibility = View.GONE
+                binding.root.apply {
+                    tag = binding
+                    isClickable = false
+                    setCardBackgroundColor(Color.TRANSPARENT)
+                }
+            },
+            onReset = {},
+            update = { view -> renderer.bind(view.tag as DetailListItemBinding, item, selectable = true) }
+        )
+    }
 
-        adapter = RecycleDetailAdapter { selection -> updateButtons(selection) }
-        binding.rvList.layoutManager = CommonLinearLayoutManager(this)
-        binding.rvList.adapter = adapter
-        binding.rvList.setHasFixedSize(true)
-        binding.rvList.itemAnimator = null
-        // 原版 initFitsSystemView：u2.b.b(0, layoutButton) → 底栏让出导航栏
-        binding.emptyView.setText(R.string.recycle_empty_tip)
-        binding.emptyView.visibility = View.GONE
-        updateButtons(emptySet())
-
-        binding.ckbAll.setOnCheckedChangeListener { _, checked -> adapter.selectAll(checked) }
-        binding.btnRollback.setOnClickListener { confirmRestore() }
-        binding.btnDelete.setOnClickListener { confirmDelete() }
-
-        lifecycleScope.launch {
-            val db = AppDatabase.get(this@RecycleActivity)
-            if (bookId <= 0L) {
-                bookId = db.accountBookDao().all().firstOrNull()?.id ?: 1L
-            }
-            adapter.accountNames = db.accountDao().all().associate { it.id to it.name }
-            adapter.subCategoryIcons = db.subCategoryDao().all().associate { it.id to it.icon }
-            db.detailDao().observeRecycleBin(bookId).collect { list ->
-                adapter.submit(list)
-                val empty = list.isEmpty()
-                binding.rvList.visibility = if (empty) View.GONE else View.VISIBLE
-                binding.emptyView.visibility = if (empty) View.VISIBLE else View.GONE
-                if (empty) binding.ckbAll.isChecked = false
+    override suspend fun applySelection(ids: Set<Long>, restore: Boolean) {
+        val dao = database.detailDao()
+        val accounts = mutableSetOf<Long>()
+        ids.forEach { id ->
+            val row = dao.findById(id)
+            check(row != null && row.bookId == bookId && row.isDelete)
+            if (restore) {
+                dao.restore(id)
+                accounts.add(row.accountId)
+                accounts.add(row.account2Id)
+            } else {
+                dao.deleteForever(id)
             }
         }
-    }
-
-    private fun updateButtons(selection: Set<Long>) {
-        val enabled = selection.isNotEmpty()
-        binding.btnDelete.isEnabled = enabled
-        binding.btnRollback.isEnabled = enabled
-    }
-
-    /** 还原选中明细（原版 recycle_rollback_msg → recycle_rollback_success）。 */
-    private fun confirmRestore() {
-        val details = adapter.selectedDetails()
-        if (details.isEmpty()) return
-        showLedgerMessage(getText(R.string.recycle_rollback), getText(R.string.recycle_rollback_msg)) {
-            lifecycleScope.launch {
-                val dao = AppDatabase.get(this@RecycleActivity).detailDao()
-                details.forEach { dao.restore(it.id) }
-                adapter.clearSelection()
-                binding.ckbAll.isChecked = false
-                toast(getString(R.string.recycle_rollback_success))
-            }
-        }
-    }
-
-    /** 彻底删除选中明细（不可恢复）。 */
-    private fun confirmDelete() {
-        val details = adapter.selectedDetails()
-        if (details.isEmpty()) return
-        showLedgerMessage(getText(R.string.recycle_delete), getText(R.string.recycle_delete_msg)) {
-            lifecycleScope.launch {
-                val dao = AppDatabase.get(this@RecycleActivity).detailDao()
-                details.forEach { dao.deleteForever(it.id) }
-                adapter.clearSelection()
-                binding.ckbAll.isChecked = false
-                toast(getString(R.string.recycle_delete_success))
-            }
-        }
-    }
-
-    private fun toast(message: String) {
-        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+        val repository = LedgerRepository(database)
+        accounts.filter { it > 0 }.forEach { repository.recomputeAccountBalance(it) }
     }
 
     companion object {
-        /** 回收站（已删除明细）入口。 */
         fun start(context: Context) {
             val intent = Intent(context, RecycleActivity::class.java)
             if (context !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

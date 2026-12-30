@@ -1,190 +1,182 @@
 package com.oentap.ledger.transfer.import
 
-import com.oentap.ledger.ui.inputLedgerText
-import com.oentap.ledger.ui.confirmWithOption
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
-import android.os.Bundle
-import android.view.LayoutInflater
-import android.view.ViewGroup
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.RecyclerView
+import androidx.room.withTransaction
 import com.oentap.ledger.R
-import com.oentap.ledger.core.base.GlassViewActivity
 import com.oentap.ledger.data.AppDatabase
+import com.oentap.ledger.data.entity.DetailEntity
 import com.oentap.ledger.data.repo.LedgerRepository
-import com.oentap.ledger.databinding.ImportListItemBinding
-import com.oentap.ledger.databinding.ImportManageActivityBinding
-import com.oentap.ledger.transfer.TransferUi
-import com.oentap.ledger.widget.CommonLinearLayoutManager
+import com.oentap.ledger.detail.DetailListActivity
+import com.oentap.ledger.ui.GlassPage
+import com.oentap.ledger.ui.LedgerAction
+import com.oentap.ledger.ui.LedgerNotice
+import com.oentap.ledger.ui.confirmWithOption
+import com.oentap.ledger.ui.inputLedgerText
+import com.oentap.ledger.ui.showLedgerActions
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
-/**
- * 导入管理（原版 `setting/export/ImportManageActivity`，布局 import_manage_activity.xml）。
- *
- * 展示每次导入的批次（「%s导入，共 N 笔明细」，%s 为导入时间），支持重命名与删除（可勾选连带删除已导入明细）。
- */
-class ImportManageActivity : GlassViewActivity() {
+class ImportManageActivity : GlassPage() {
+    private var batches by mutableStateOf<List<ImportBatch>?>(null)
+    private var saving by mutableStateOf(false)
+    private var error by mutableStateOf<String?>(null)
+    private var loadJob: Job? = null
+    private val timeFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
 
-    private lateinit var binding: ImportManageActivityBinding
-    private lateinit var adapter: ItemAdapter
-
-    override fun initContentView() {
-        binding = ImportManageActivityBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+    override fun onResume() {
+        super.onResume()
+        if (!saving) reload()
     }
 
-    override fun initView(savedInstanceState: Bundle?) {
-        pageTitle = getString(R.string.import_manage)
-        binding.emptyView.setText(R.string.import_manage_empty)
-        adapter = ItemAdapter(
-            onRename = { batch -> rename(batch) },
-            onDelete = { batch -> confirmDelete(batch) }
-        )
-        binding.rvList.layoutManager = CommonLinearLayoutManager(this)
-        binding.rvList.adapter = adapter
-        binding.rvList.setEmptyView(binding.emptyView)
-        reload()
+    @Composable
+    override fun Content() {
+        val colors = MiuixTheme.colorScheme
+        val group = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 9.dp)
+        val records = batches
+        BackHandler(enabled = saving) { }
+        Page(getString(R.string.import_manage)) {
+            error?.let { message ->
+                item { LedgerNotice(message, group, error = true, action = "刷新", onOpen = ::reload) }
+            }
+            if (saving) item { Text("正在更新…", group.padding(8.dp), color = colors.onSurfaceVariantSummary) }
+            if (records.isNullOrEmpty() && error == null) {
+                item {
+                    Column(group.padding(top = 82.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Icon(painterResource(R.drawable.ot_archive), null, Modifier.size(48.dp), tint = colors.onSurfaceVariantSummary)
+                        Text(getString(if (records == null) R.string.loading else R.string.import_manage_empty),
+                            color = colors.onSurfaceVariantSummary)
+                    }
+                }
+            }
+            items(records.orEmpty(), key = { it.id }) { batch ->
+                Card(group) {
+                    Row(Modifier.fillMaxWidth().padding(end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.weight(1f).clickable(enabled = !saving, onClickLabel = "查看明细") { open(batch) }
+                            .padding(start = 14.dp, top = 15.dp, bottom = 15.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            SourceGlyph(ImportSource.entries.find { it.name == batch.sourceName } ?: ImportSource.OTHER)
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Text(batch.title, fontSize = 16.sp, fontWeight = FontWeight.Medium,
+                                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text(timeFormat.format(Date(batch.time)) + " · " + batch.count + " 笔",
+                                    color = colors.onSurfaceVariantSummary, fontSize = 13.sp)
+                            }
+                        }
+                        GlassIconButton(onClick = { if (!saving) options(batch) }) {
+                            Icon(painterResource(R.drawable.ot_more), "更多操作", Modifier.size(22.dp), tint = colors.onSurface)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun open(batch: ImportBatch) {
+        DetailListActivity.startFiltered(this, DetailEntity.FROM_IMPORT, title = batch.title, crossBook = true,
+            limit = 0, emptyTipRes = R.string.import_manage_empty, ids = batch.detailIds)
+    }
+
+    private fun options(batch: ImportBatch) {
+        showLedgerActions(batch.title, listOf(
+            LedgerAction("查看明细", R.drawable.ot_receipt) { open(batch) },
+            LedgerAction(getString(R.string.action_rename), R.drawable.ot_edit) {
+                inputLedgerText(getText(R.string.action_rename), batch.title, getText(R.string.common_error_name),
+                    maxLength = 30) { name ->
+                    if (name.isNotBlank()) update { ImportBatchStore.rename(applicationContext, batch.id, name) }
+                }
+            },
+            LedgerAction(getString(R.string.import_manage_delete), R.drawable.ot_trash, destructive = true) {
+                confirmWithOption(getString(R.string.import_manage_delete), getString(R.string.import_manage_delete_msg),
+                    checked = true, positive = getString(R.string.action_delete),
+                    message = batch.title + " · " + batch.count + " 笔。一起删除的明细无法恢复。") { deleteDetails ->
+                    update { deleteBatch(batch, deleteDetails) }
+                }
+            }
+        ), subtitle = timeFormat.format(Date(batch.time)) + " · " + batch.count + " 笔")
     }
 
     private fun reload() {
-        // 批次已落库（原版 ImportBillEntity），读取是 suspend，放 IO 线程
-        lifecycleScope.launch {
-            val batches = withContext(Dispatchers.IO) { ImportBatchStore.list(this@ImportManageActivity) }
-            if (!isFinishing && !isDestroyed) adapter.submit(batches)
-        }
-    }
-
-    private fun rename(batch: ImportBatch) {
-        inputLedgerText(getText(R.string.action_rename), batch.title, getText(R.string.common_error_name), maxLength = 30) { title ->
-            if (title.isEmpty()) return@inputLedgerText
-            lifecycleScope.launch {
-                withContext(Dispatchers.IO) {
-                    ImportBatchStore.rename(this@ImportManageActivity, batch.id, title)
-                }
-                reload()
+        loadJob?.cancel()
+        loadJob = lifecycleScope.launch {
+            try {
+                batches = withContext(Dispatchers.IO) { ImportBatchStore.list(applicationContext) }
+                error = null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                error = "读取导入记录失败"
             }
         }
     }
 
-    private fun confirmDelete(batch: ImportBatch) {
-        confirmWithOption(getString(R.string.import_manage_delete), getString(R.string.import_manage_delete_msg),
-            checked = true, positive = "删除") { deleteBatch(batch, it) }
-    }
-
-    private fun deleteBatch(batch: ImportBatch, deleteDetails: Boolean) {
-        showLoadingDialog(R.string.setting_importing)
+    private fun update(change: suspend () -> Unit) {
+        if (saving) return
+        loadJob?.cancel()
+        saving = true
         lifecycleScope.launch {
             try {
-                withContext(Dispatchers.IO) {
-                    val db = AppDatabase.get(this@ImportManageActivity)
-                    if (deleteDetails) {
-                        val accounts = LinkedHashSet<Long>()
-                        batch.detailIds.forEach { id ->
-                            val detail = db.detailDao().findById(id) ?: return@forEach
-                            accounts.add(detail.accountId)
-                            if (detail.account2Id > 0) accounts.add(detail.account2Id)
-                            db.detailDao().deleteForever(id)
-                        }
-                        val repository = LedgerRepository(db)
-                        accounts.filter { it > 0 }.forEach { accountId ->
-                            try {
-                                repository.recomputeAccountBalance(accountId)
-                            } catch (e: Exception) {
-                                // 忽略单账户重算失败
-                            }
-                        }
-                    }
-                    ImportBatchStore.remove(this@ImportManageActivity, batch.id)
-                }
+                withContext(Dispatchers.IO) { change() }
+                reload()
+                loadJob?.join()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                TransferUi.toast(this@ImportManageActivity, "删除失败：" + e.message)
+                error = "更新导入记录失败"
+            } finally {
+                saving = false
             }
-            dismissLoadingDialog()
-            if (!isFinishing) reload()
         }
     }
 
-    private class ItemAdapter(
-        private val onRename: (ImportBatch) -> Unit,
-        private val onDelete: (ImportBatch) -> Unit
-    ) : RecyclerView.Adapter<ItemAdapter.Holder>() {
-
-        private val items = ArrayList<ImportBatch>()
-
-        fun submit(list: List<ImportBatch>) {
-            items.clear()
-            items.addAll(list)
-            notifyDataSetChanged()
-        }
-
-        /** 导入批次时间文案（原版 o1/h.java:221 的 y(long)：yyyy-MM-dd HH:mm:ss）。 */
-        private fun importTime(time: Long): String = java.text.SimpleDateFormat(
-            "yyyy-MM-dd HH:mm:ss",
-            java.util.Locale.getDefault()
-        ).format(java.util.Date(time))
-
-        override fun getItemCount(): Int = items.size
-
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder =
-            Holder(ImportListItemBinding.inflate(LayoutInflater.from(parent.context), parent, false))
-
-        override fun onBindViewHolder(holder: Holder, position: Int) {
-            val batch = items[position]
-            val context = holder.binding.root.context
-            holder.binding.imgIcon.setImageResource(iconOf(batch.sourceName))
-            holder.binding.tvName.text = batch.title
-            // 原版 setting/export/ImportManageActivity.java:59 传的是导入时间（o1/h.java:221 格式），不是渠道名
-            holder.binding.tvSubName.text = context.getString(
-                R.string.import_manage_item_msg,
-                importTime(batch.time),
-                batch.count
-            )
-            holder.binding.imgEdit.setOnClickListener { onRename(batch) }
-            holder.binding.imgCurrent.setOnClickListener { onDelete(batch) }
-            // 原版：点击批次打开该次导入的明细列表（from=4，跨账本）
-            holder.binding.root.setOnClickListener {
-                // 原版 export/q.java:27-37：DetailQueryModel.D = 批次 id，只显示该次导入的明细
-                com.oentap.ledger.detail.DetailListActivity.startFiltered(
-                    context,
-                    com.oentap.ledger.data.entity.DetailEntity.FROM_IMPORT,
-                    title = batch.title,
-                    crossBook = true,
-                    limit = 0,
-                    emptyTipRes = R.string.import_manage_empty,
-                    ids = batch.detailIds
-                )
+    private suspend fun deleteBatch(batch: ImportBatch, deleteDetails: Boolean) {
+        val db = AppDatabase.get(applicationContext)
+        db.withTransaction {
+            if (deleteDetails) {
+                val accounts = LinkedHashSet<Long>()
+                batch.detailIds.forEach { id ->
+                    val detail = db.detailDao().findById(id) ?: return@forEach
+                    accounts.add(detail.accountId)
+                    accounts.add(detail.account2Id)
+                    db.detailDao().deleteForever(id)
+                }
+                val repository = LedgerRepository(db)
+                accounts.filter { it > 0L }.forEach { repository.recomputeAccountBalance(it) }
             }
+            ImportBatchStore.remove(applicationContext, batch.id)
         }
-
-        private fun sourceName(name: String): String = when (name) {
-            ImportSource.WECHAT.name -> "微信支付账单"
-            ImportSource.ALIPAY.name -> "支付宝账单"
-            ImportSource.LCH.name -> "小星记账.lch"
-            ImportSource.XXJZ.name -> "小星记账.xls"
-            ImportSource.CUSTOM.name -> "通用模板"
-            else -> "其他记账产品"
-        }
-
-        /** 导入渠道图标：品牌渠道保留品牌图标，其余统一使用一点记线性图标。 */
-        private fun iconOf(name: String): Int = when (name) {
-            ImportSource.WECHAT.name -> R.drawable.ic_pay_wx
-            ImportSource.ALIPAY.name -> R.drawable.ic_pay_alipay
-            ImportSource.LCH.name -> R.drawable.ot_archive
-            ImportSource.XXJZ.name -> R.drawable.ot_sheet
-            ImportSource.CUSTOM.name -> R.drawable.ot_template
-            else -> R.drawable.ot_receipt
-        }
-
-        class Holder(val binding: ImportListItemBinding) : RecyclerView.ViewHolder(binding.root)
     }
 
     companion object {
         fun start(context: Context) {
             val intent = Intent(context, ImportManageActivity::class.java)
-            if (context !is android.app.Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (context !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(intent)
         }
     }

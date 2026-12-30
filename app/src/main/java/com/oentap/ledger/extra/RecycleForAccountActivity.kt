@@ -1,158 +1,33 @@
 package com.oentap.ledger.extra
 
-import com.oentap.ledger.ui.showLedgerMessage
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
-import android.os.Bundle
-import android.view.LayoutInflater
-import android.view.ViewGroup
-import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
+import androidx.compose.runtime.Composable
 import com.oentap.ledger.R
 import com.oentap.ledger.account.AccountTypes
-import com.oentap.ledger.core.base.GlassViewActivity
-import com.oentap.ledger.databinding.RecycleAccountListItemBinding
-import com.oentap.ledger.databinding.RecycleListActivityBinding
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/**
- * 已删除账户（原版 setting/recycle/RecycleForAccountActivity，布局 recycle_list_activity.xml）。
- *
- * 数据源：account 里 isDelete=1 且 deleteState != 2 的记录（见 [ExtraRaw]）。
- * 行布局 recycle_account_list_item.xml：名称 + 备注 + 类型。
- */
-class RecycleForAccountActivity : GlassViewActivity() {
-
-    private lateinit var binding: RecycleListActivityBinding
-    private lateinit var adapter: AccountAdapter
-
-    override fun initContentView() {
-        binding = RecycleListActivityBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+internal class RecycleForAccountActivity : RecycleListPage<ExtraRaw.DeletedAccount>(
+    R.string.recycle_label_account, "个账户", { it.id }
+) {
+    override suspend fun load() {
+        submit(withContext(Dispatchers.IO) { ExtraRaw.deletedAccounts(this@RecycleForAccountActivity) })
     }
 
-    override fun initView(savedInstanceState: Bundle?) {
-        pageTitle = getString(R.string.recycle_label_account)
-        binding.emptyView.setText(R.string.recycle_empty_tip)
-
-        adapter = AccountAdapter(this) { updateButtons() }
-        binding.rvList.layoutManager = LinearLayoutManager(this)
-        // 原版 o1.a.f(context, 2dp)：条目上下各留 2dp（统一补齐）
-        binding.rvList.addItemDecoration(
-            com.oentap.ledger.core.util.ListSpacing(com.oentap.ledger.core.util.UiUtils.dp(this, 2f))
-        )
-        binding.rvList.setHasFixedSize(true)
-        binding.rvList.itemAnimator = null
-        binding.rvList.setEmptyView(binding.emptyView)
-        binding.rvList.adapter = adapter
-
-        binding.ckbAll.setOnCheckedChangeListener { _, checked -> adapter.selectAll(checked) }
-        binding.btnRollback.setOnClickListener { confirmRestore() }
-        binding.btnDelete.setOnClickListener { confirmDelete() }
-        updateButtons()
-
-        reload()
+    @Composable
+    override fun RowContent(item: ExtraRaw.DeletedAccount) {
+        val type = AccountTypes.nameOf(this, item.type)
+        ItemName(item.name, listOf(type, item.remark).filter { it.isNotBlank() }.joinToString(" · "))
     }
 
-    private fun reload() {
-        lifecycleScope.launch {
-            val list = withContext(Dispatchers.IO) {
-                ExtraRaw.deletedAccounts(this@RecycleForAccountActivity)
-            }
-            adapter.submit(list)
-            binding.ckbAll.isChecked = false
-            updateButtons()
+    override suspend fun applySelection(ids: Set<Long>, restore: Boolean) {
+        check(ExtraRaw.deletedAccounts(this).count { it.id in ids } == ids.size)
+        ids.forEach { id ->
+            if (restore) ExtraRaw.restoreAccount(this, id) else ExtraRaw.deleteAccountForever(this, id)
         }
-    }
-
-    private fun updateButtons() {
-        val enabled = adapter.selectedIds().isNotEmpty()
-        binding.btnDelete.isEnabled = enabled
-        binding.btnRollback.isEnabled = enabled
-    }
-
-    private fun confirmRestore() {
-        val ids = adapter.selectedIds()
-        if (ids.isEmpty()) return
-        showLedgerMessage(getText(R.string.recycle_rollback), getText(R.string.recycle_rollback_msg)) {
-            lifecycleScope.launch {
-                withContext(Dispatchers.IO) {
-                    ids.forEach { ExtraRaw.restoreAccount(this@RecycleForAccountActivity, it) }
-                }
-                extraToast(this@RecycleForAccountActivity, R.string.recycle_rollback_success)
-                reload()
-            }
-        }
-    }
-
-    private fun confirmDelete() {
-        val ids = adapter.selectedIds()
-        if (ids.isEmpty()) return
-        showLedgerMessage(getText(R.string.action_delete), getText(R.string.recycle_delete_msg)) {
-            lifecycleScope.launch {
-                withContext(Dispatchers.IO) {
-                    ids.forEach { ExtraRaw.deleteAccountForever(this@RecycleForAccountActivity, it) }
-                }
-                extraToast(this@RecycleForAccountActivity, R.string.recycle_delete_success)
-                reload()
-            }
-        }
-    }
-
-    /** 列表适配器：recycle_account_list_item.xml。 */
-    private class AccountAdapter(
-        private val host: Context,
-        private val onSelectionChanged: () -> Unit
-    ) : RecyclerView.Adapter<AccountAdapter.Holder>() {
-
-        private val items = mutableListOf<ExtraRaw.DeletedAccount>()
-        private val selected = LinkedHashSet<Long>()
-
-        fun submit(list: List<ExtraRaw.DeletedAccount>) {
-            items.clear()
-            items.addAll(list)
-            selected.retainAll(list.map { it.id }.toSet())
-            notifyDataSetChanged()
-            onSelectionChanged()
-        }
-
-        fun selectAll(checked: Boolean) {
-            selected.clear()
-            if (checked) items.forEach { selected.add(it.id) }
-            notifyDataSetChanged()
-            onSelectionChanged()
-        }
-
-        fun selectedIds(): List<Long> = selected.toList()
-
-        override fun getItemCount(): Int = items.size
-
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder =
-            Holder(RecycleAccountListItemBinding.inflate(LayoutInflater.from(parent.context), parent, false))
-
-        override fun onBindViewHolder(holder: Holder, position: Int) {
-            val item = items[position]
-            val binding = holder.binding
-            binding.tvName.text = item.name
-            binding.tvRemark.text = item.remark
-            binding.tvType.text = AccountTypes.nameOf(host, item.type)
-            binding.checkbox.isChecked = selected.contains(item.id)
-            binding.checkbox.isClickable = false
-            binding.root.setOnClickListener { toggle(item.id) }
-        }
-
-        private fun toggle(id: Long) {
-            if (!selected.remove(id)) selected.add(id)
-            notifyDataSetChanged()
-            onSelectionChanged()
-        }
-
-        class Holder(val binding: RecycleAccountListItemBinding) :
-            RecyclerView.ViewHolder(binding.root)
+        check(ExtraRaw.deletedAccounts(this).none { it.id in ids })
     }
 
     companion object {

@@ -7,35 +7,52 @@ import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicSecureTextField
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
+import com.oentap.ledger.R
 import com.oentap.ledger.appwidget.AppWidget
 import com.oentap.ledger.core.Settings
 import com.oentap.ledger.core.util.MemberNamesCache
 import com.oentap.ledger.data.AppDatabase
 import com.oentap.ledger.main.MainActivity
 import com.oentap.ledger.transfer.ExportImportActivity
+import com.oentap.ledger.transfer.TransferUi
 import com.oentap.ledger.transfer.backup.LocalBackupStore
 import com.oentap.ledger.transfer.import.TableReader
+import com.oentap.ledger.ui.AmountLabel
 import com.oentap.ledger.ui.GlassPage
+import com.oentap.ledger.ui.LedgerNotice
+import com.oentap.ledger.ui.MenuGlyph
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
@@ -53,6 +70,7 @@ class LchImportActivity : GlassPage() {
     private var photoSource by mutableStateOf<LchPhotoSource?>(null)
     private var photoScan by mutableStateOf<LchPhotoScan?>(null)
     private var photoScanning by mutableStateOf(false)
+    private var photoRequest by mutableIntStateOf(0)
     private var photoError by mutableStateOf<String?>(null)
     private val password = TextFieldState()
     private val picker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { picked ->
@@ -126,6 +144,9 @@ class LchImportActivity : GlassPage() {
         photoError = null
         photoScan = null
         photoSource = source
+        // 同一个文件夹补齐图片后也需要重新匹配。
+        photoRequest++
+        photoScanning = true
     }
 
     private fun select(picked: Uri) {
@@ -152,7 +173,7 @@ class LchImportActivity : GlassPage() {
         val data = preview
         val colors = MiuixTheme.colorScheme
         val group = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp)
-        LaunchedEffect(data?.fingerprint, photoSource) {
+        LaunchedEffect(data?.fingerprint, photoSource, photoRequest) {
             val current = data
             val source = photoSource
             if (current == null || source == null || current.localPhotoNames.isEmpty()) {
@@ -174,109 +195,38 @@ class LchImportActivity : GlassPage() {
                 photoScanning = false
             }
         }
-        Page(getString(com.oentap.ledger.R.string.import_lch)) {
+        Page(if (data != null) "备份预览" else getString(R.string.import_lch), bottomBar = {
+            ImportAction(data)
+        }) {
             item {
-                Card(Modifier.padding(12.dp)) {
-                    ArrowPreference(title = if (name.isBlank()) "选择备份文件" else "重新选择文件",
-                        summary = name.ifBlank { "从本机或云盘选取 .lch 文件" }, enabled = !busy,
-                        onClick = { picker.launch(arrayOf("*/*")) })
+                Card(group.padding(top = 10.dp)) {
+                    ArrowPreference(
+                        title = if (name.isBlank()) "选择备份文件" else getString(R.string.import_lch),
+                        summary = name.ifBlank { "从本机或云盘选取 .lch 文件" },
+                        startAction = {
+                            Box(Modifier.padding(end = 6.dp)) { MenuGlyph(R.drawable.ot_archive, Color(0xFF5968EA)) }
+                        },
+                        endActions = {
+                            if (name.isNotBlank()) Text("更换", Modifier.padding(end = 4.dp),
+                                color = colors.primary, fontSize = 15.sp)
+                        },
+                        enabled = !busy,
+                        onClick = { picker.launch(arrayOf("*/*")) }
+                    )
                     if (enterPassword && data == null) {
-                        Column(Modifier.padding(16.dp)) {
+                        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
                             Text("备份密码", fontSize = 17.sp)
                             BasicSecureTextField(state = password, enabled = !busy,
                                 textObfuscationMode = TextObfuscationMode.Hidden,
                                 textStyle = TextStyle(fontSize = 17.sp, color = colors.onSurface),
                                 cursorBrush = SolidColor(colors.primary),
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp)
+                                modifier = Modifier.fillMaxWidth().padding(top = 10.dp)
                                     .background(colors.surface, RoundedCornerShape(14.dp)).padding(16.dp)
                                     .semantics { contentDescription = "备份密码" })
-                            Text("仅当备份使用了其他密码时需要填写。",
-                                modifier = Modifier.padding(top = 8.dp),
-                                color = colors.onSurfaceVariantSummary, fontSize = 14.sp)
                         }
                     }
                 }
-            }
-            if (data != null) {
-                item {
-                    SmallTitle("将导入 "+ data.books.size + " 个账本，共 " + data.count + " 笔")
-                    Card(group) {
-                        for ((id, rows) in data.books) {
-                            Row(Modifier.fillMaxWidth().padding(16.dp)) {
-                                Text(data.name(id), Modifier.weight(1f))
-                                Text(rows.size.toString() + " 笔", color = colors.primary)
-                            }
-                        }
-                    }
-                    if (data.deleted > 0) Text("已跳过回收站中的 " + data.deleted + " 笔记录", group.padding(6.dp))
-                }
-            }
-            if (data != null && data.photoReferences.isNotEmpty()) {
-                item {
-                    SmallTitle("账单图片")
-                    Card(group) {
-                        if (data.localPhotoNames.isNotEmpty()) {
-                            val selected = photoSource
-                            ArrowPreference(
-                                title = if (selected is LchPhotoSource.Folder) "重新选择图片文件夹" else "选择账单图片文件夹",
-                                summary = when (selected) {
-                                    is LchPhotoSource.Folder -> "已选择文件夹，点击可重新选择"
-                                    is LchPhotoSource.Archive -> "当前使用压缩包：" + selected.name + "（点击可改用文件夹）"
-                                    null -> "选择小星记账原备份旁的「账单图片」文件夹"
-                                },
-                                enabled = !busy && !photoScanning,
-                                onClick = { photoFolderPicker.launch(null) }
-                            )
-                            TextButton(
-                                text = if (selected is LchPhotoSource.Archive) "重新选择图片压缩包（.zip）" else "选择图片压缩包（.zip）",
-                                modifier = Modifier.fillMaxWidth(),
-                                enabled = !busy && !photoScanning,
-                                onClick = {
-                                    photoArchivePicker.launch(arrayOf(
-                                        "application/zip", "application/x-zip-compressed", "application/octet-stream"
-                                    ))
-                                }
-                            )
-                            Text(
-                                photoStatus(data),
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 12.dp),
-                                color = if (photoError != null ||
-                                    photoScan?.let { !it.readable || it.matched.isEmpty() } == true) {
-                                    colors.error
-                                } else {
-                                    colors.onSurfaceVariantSummary
-                                },
-                                fontSize = 13.sp
-                            )
-                        }
-                        if (data.remotePhotoCount > 0) {
-                            Text(
-                                if (data.localPhotoNames.isEmpty()) {
-                                    "包含 " + data.remotePhotoCount + " 张网络图片链接，导入时会直接保留。"
-                                } else {
-                                    "另有 " + data.remotePhotoCount + " 张网络图片链接会直接保留。"
-                                },
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 12.dp),
-                                color = colors.onSurfaceVariantSummary,
-                                fontSize = 13.sp
-                            )
-                        }
-                    }
-                }
-            }
-            item {
-                if (data != null) {
-                    Text(if (data.localPhotoNames.isNotEmpty()) {
-                        "空的默认账本和默认现金账户会优先复用，其余账本按原账本新增并保留已有账本。" +
-                            "账单图片可由上方选择的图片文件夹或压缩包恢复；短信、预算和周期规则需另行迁移。"
-                    } else {
-                        "空的默认账本和默认现金账户会优先复用，其余账本按原账本新增并保留已有账本。" +
-                            "短信、预算和周期规则需另行迁移。"
-                    },
-                        group.padding(horizontal = 8.dp), color = colors.onSurfaceVariantSummary, fontSize = 14.sp)
-                }
-                error?.let { Text(it, group.padding(horizontal = 8.dp),
-                    color = if (encrypted && !enterPassword) colors.onSurfaceVariantSummary else colors.error) }
+                error?.let { LedgerNotice(it, group, error = !encrypted || enterPassword) }
                 if (encrypted && data == null && !busy) {
                     TextButton(text = "改用小星记账 .xls 导入", modifier = group.fillMaxWidth(),
                         colors = if (enterPassword) ButtonDefaults.textButtonColors() else ButtonDefaults.textButtonColorsPrimary(),
@@ -292,41 +242,152 @@ class LchImportActivity : GlassPage() {
                         })
                     }
                 }
-                if (name.isNotBlank() && (busy || data != null || !encrypted || enterPassword)) {
-                    TextButton(text = when {
-                        photoScanning && data != null -> "正在匹配图片…"
-                        busy && data != null -> "正在导入…"
-                        busy -> "正在读取…"
-                        data == null -> "读取并预览"
-                        else -> "确认导入 " + data.count + " 笔"
-                    }, modifier = group.fillMaxWidth(),
-                        enabled = !busy && !photoScanning &&
-                            (data != null || !enterPassword || password.text.isNotEmpty()),
-                        colors = ButtonDefaults.textButtonColorsPrimary(), onClick = { submit(data) })
+            }
+            if (data != null) {
+                item {
+                    SmallTitle("${data.books.size} 个账本 · ${data.count} 笔明细")
+                    Card(group) {
+                        for ((id, rows) in data.books) {
+                            BookRow(data.name(id), rows)
+                        }
+                    }
+                    if (data.deleted > 0) {
+                        Text("已跳过回收站中的 ${data.deleted} 笔记录", group.padding(horizontal = 8.dp),
+                            fontSize = 14.sp, color = colors.onSurfaceVariantSummary)
+                    }
                 }
+                if (data.photoReferences.isNotEmpty()) {
+                    item {
+                        SmallTitle("账单图片 · ${data.photoDetailCount} 笔明细")
+                        Card(group) { PhotoOptions(data) }
+                    }
+                }
+                item {
+                    Text("优先复用空的默认账本和默认现金账户，其余账本按原账本新增，已有账本会保留。短信、预算和周期规则需另行迁移。",
+                        group.padding(horizontal = 8.dp), color = colors.onSurfaceVariantSummary,
+                        fontSize = 14.sp, lineHeight = 20.sp)
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun ImportAction(data: LchPreview?) {
+        if (name.isBlank() || (data == null && encrypted && !enterPassword && !busy)) return
+        val label = when {
+            photoScanning && data != null -> "正在匹配图片…"
+            busy && data != null -> "正在导入…"
+            busy -> "正在读取…"
+            data == null -> "读取并预览"
+            else -> "确认导入 ${data.count} 笔"
+        }
+        Box(Modifier.fillMaxWidth().background(MiuixTheme.colorScheme.surface)
+            .navigationBarsPadding().imePadding().padding(horizontal = 16.dp, vertical = 10.dp)) {
+            TextButton(text = label, modifier = Modifier.fillMaxWidth(),
+                enabled = !busy && !photoScanning && (data != null || !enterPassword || password.text.isNotEmpty()),
+                colors = ButtonDefaults.textButtonColorsPrimary(), onClick = { submit(data) })
+        }
+    }
+
+    @Composable
+    private fun BookRow(title: String, rows: List<LchRow>) {
+        val colors = MiuixTheme.colorScheme
+        val dates = remember(rows) {
+            var first = Long.MAX_VALUE
+            var last = 0L
+            for (row in rows) {
+                val time = row.long("time")
+                if (time <= 0L) continue
+                first = minOf(first, time)
+                last = maxOf(last, time)
+            }
+            if (last == 0L) null else {
+                val from = TransferUi.dateText(first)
+                val to = TransferUi.dateText(last)
+                if (from == to) from else "$from 至 $to"
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(R.drawable.ot_book), null, Modifier.size(34.dp)
+                .background(colors.primary.copy(.11f), CircleShape).padding(7.dp), tint = colors.primary)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(title, fontWeight = FontWeight.Medium, fontSize = 16.sp)
+                if (dates != null) Text(dates, color = colors.onSurfaceVariantSummary, fontSize = 13.sp)
+            }
+            AmountLabel("${rows.size} 笔", size = 16.sp, color = colorResource(R.color.md_theme_primary))
+        }
+    }
+
+    @Composable
+    private fun PhotoOptions(data: LchPreview) {
+        val colors = MiuixTheme.colorScheme
+        val selected = photoSource
+        val scan = photoScan
+        Column(Modifier.fillMaxWidth().padding(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (data.localPhotoNames.isNotEmpty()) {
+                PhotoChoice(R.drawable.ot_camera, "账单图片文件夹", selected is LchPhotoSource.Folder,
+                    scan?.displayName?.takeIf { selected is LchPhotoSource.Folder }) {
+                    photoFolderPicker.launch(null)
+                }
+                PhotoChoice(R.drawable.ot_archive, "图片压缩包（.zip）", selected is LchPhotoSource.Archive,
+                    (selected as? LchPhotoSource.Archive)?.name) {
+                    photoArchivePicker.launch(arrayOf(
+                        "application/zip", "application/x-zip-compressed", "application/octet-stream"
+                    ))
+                }
+                val failed = photoError != null || scan?.let { !it.readable || it.matched.isEmpty() } == true
+                Text(photoStatus(data), Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    color = if (failed) colors.error else colors.onSurfaceVariantSummary,
+                    fontSize = 14.sp, lineHeight = 20.sp)
+            }
+            if (data.remotePhotoCount > 0) {
+                Text("导入时会保留 ${data.remotePhotoCount} 张网络图片的链接。",
+                    Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    color = colors.onSurfaceVariantSummary, fontSize = 14.sp, lineHeight = 20.sp)
+            }
+        }
+    }
+
+    @Composable
+    private fun PhotoChoice(icon: Int, title: String, active: Boolean, file: String?, onClick: () -> Unit) {
+        val colors = MiuixTheme.colorScheme
+        val accent = colorResource(R.color.md_theme_primary)
+        val shape = RoundedCornerShape(13.dp)
+        val highlight = if (active) Modifier.background(accent.copy(.15f)).border(1.5.dp, accent, shape) else Modifier
+        Row(Modifier.fillMaxWidth().clip(shape).then(highlight).semantics { selected = active }
+            .clickable(enabled = !busy && !photoScanning, role = Role.Button, onClick = onClick)
+            .heightIn(min = 52.dp).padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(painterResource(icon), null, Modifier.size(22.dp), tint = accent)
+            Column(Modifier.weight(1f)) {
+                Text(title, fontSize = 16.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal)
+                if (!file.isNullOrBlank()) Text(file, color = colors.onSurfaceVariantSummary, fontSize = 13.sp)
+            }
+            if (active) {
+                Text("更换", color = accent, fontSize = 14.sp)
+                Icon(painterResource(R.drawable.ot_check), null,
+                    Modifier.size(23.dp).background(accent, CircleShape).padding(3.dp),
+                    tint = colorResource(R.color.md_theme_onPrimary))
+            } else {
+                Icon(painterResource(R.drawable.ot_arrow), null, Modifier.size(16.dp), tint = colors.onSurfaceVariantSummary)
             }
         }
     }
 
     private fun photoStatus(data: LchPreview): String {
         photoError?.let { return it }
-        val source = photoSource
-        if (source == null) {
-            return "检测到 ${data.photoDetailCount} 笔带图片账单，共 ${data.localPhotoNames.size} 张本地图片。" +
-                "小星记账 .lch 不含图片文件，请选择「账单图片」文件夹或未加密的 .zip 图片压缩包。"
+        val total = data.localPhotoNames.size
+        if (photoSource == null) {
+            return "$total 张本地图片需单独恢复。请选择备份旁的「账单图片」文件夹或未加密的 ZIP 压缩包。"
         }
         if (photoScanning) return "正在匹配账单图片…"
         val scan = photoScan ?: return "正在准备…"
-        val prefix = when (source) {
-            is LchPhotoSource.Archive -> "压缩包：${source.name} · "
-            is LchPhotoSource.Folder -> scan.displayName?.let { "文件夹：$it · " }.orEmpty()
-        }
-        val total = data.localPhotoNames.size
         return when {
-            !scan.readable -> prefix + "无法读取所选内容，请重新选择。"
-            scan.matched.isEmpty() -> prefix + "未找到匹配图片（0/$total）。"
-            scan.missing.isEmpty() -> prefix + "已匹配全部 $total 张图片，确认导入时会复制到一点记。"
-            else -> prefix + "已匹配 ${scan.matched.size}/$total 张，缺少 ${scan.missing.size} 张；缺少的图片不会显示。"
+            !scan.readable -> "无法读取所选内容，请重新选择。"
+            scan.matched.isEmpty() -> "未找到匹配图片（0/$total）。"
+            scan.missing.isEmpty() -> "已匹配全部 $total 张图片，确认导入时会复制到一点记。"
+            else -> "已匹配 ${scan.matched.size}/$total 张，缺少 ${scan.missing.size} 张。"
         }
     }
 

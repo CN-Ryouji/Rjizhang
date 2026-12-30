@@ -4,18 +4,25 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.widget.ImageView
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.lifecycleScope
 import com.oentap.ledger.R
@@ -25,13 +32,16 @@ import com.oentap.ledger.data.AppDatabase
 import com.oentap.ledger.data.entity.AccountEntity
 import com.oentap.ledger.data.entity.AutoAccountMapEntity
 import com.oentap.ledger.transfer.TransferUi
-import com.oentap.ledger.ui.FormButtons
 import com.oentap.ledger.ui.GlassPage
 import com.oentap.ledger.ui.chooseOne
 import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** XLS 只在确认导入时创建所选明细用到的账户。 */
 class ImportAccountActivity : GlassPage() {
@@ -83,41 +93,106 @@ class ImportAccountActivity : GlassPage() {
 
     @Composable
     override fun Content() {
+        val data = pending ?: return
+        val colors = MiuixTheme.colorScheme
+        val remaining = names.size - mapping.size
+        val needsMapping = !autoCreate && remaining > 0
+        val group = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
+        BackHandler(enabled = saving) { }
         Page(getString(R.string.import_account), bottomBar = {
-            if (ready) FormButtons(getString(R.string.next), save = ::save)
-        }) {
-            if (!ready) return@Page
-            item {
-                SmallTitle(if (autoCreate) {
-                    getString(R.string.import_account_create_count, names.size, names.size - mapping.size)
-                } else getString(R.string.import_account_title, names.size))
-            }
-            items(names, key = { "${it.borrowTarget}:${it.name}" }) { key ->
-                val linked = accounts.firstOrNull { it.id == mapping[key] }
-                val type = newTypes[key]
-                val account = linked ?: remember(key, type) { if (autoCreate) key.suggestAccount(type) else null }
-                val summary = when {
-                    account == null -> getString(R.string.import_tip_account)
-                    linked == null -> AccountTypes.nameOf(this@ImportAccountActivity, account.type) + " · 导入时新建"
-                    else -> AccountTypes.nameOf(this@ImportAccountActivity, account.type) + " · 已关联 " + account.name
-                }
-                Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp)) {
-                    ArrowPreference(
-                        title = if (key.borrowTarget) getString(R.string.import_borrow_target, key.name) else key.name,
-                        summary = summary,
-                        startAction = {
-                            if (account != null) AndroidView(
-                                factory = { ImageView(it) },
-                                modifier = Modifier.padding(end = 6.dp).size(34.dp),
-                                update = { AccountIconBinder.bind(it, account) }
-                            )
+            if (ready) {
+                Box(Modifier.background(colors.surface).navigationBarsPadding().padding(vertical = 10.dp)) {
+                    TextButton(
+                        text = when {
+                            saving -> getString(R.string.import_tip_account_doing)
+                            needsMapping -> "继续关联（剩 $remaining 个）"
+                            else -> "下一步 · 预览 ${data.result.rows.size} 笔明细"
                         },
+                        modifier = group,
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
                         enabled = !saving,
-                        onClick = { pickAccount(key) }
+                        onClick = {
+                            if (needsMapping) names.firstOrNull { it !in mapping }?.let(::pickAccount)
+                            else save()
+                        }
                     )
                 }
             }
+        }) {
+            if (!ready) {
+                item { Text(getString(R.string.loading), group.padding(12.dp), color = colors.onSurfaceVariantSummary) }
+                return@Page
+            }
+            item {
+                Card(group.padding(top = 8.dp, bottom = 10.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val accent = colorResource(R.color.md_theme_primary)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(painterResource(R.drawable.ot_book), null, Modifier.size(21.dp), tint = accent)
+                            Text(data.options.bookName.ifBlank { getString(R.string.import_account_title, names.size) },
+                                Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
+                                maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text("已关联 ${mapping.size} / ${names.size}", fontSize = 14.sp,
+                                color = accent, fontWeight = FontWeight.Medium)
+                        }
+                        if (remaining > 0) {
+                            val hint = if (autoCreate) {
+                                "剩余 $remaining 个账户中，仅新建所选明细用到的账户。"
+                            } else "点按待关联的账户，选择对应的本地账户。"
+                            Text(hint,
+                                fontSize = 14.sp, lineHeight = 20.sp, color = colors.onSurfaceVariantSummary)
+                        }
+                    }
+                }
+            }
+            items(names, key = { "${it.borrowTarget}:${it.name}" }) { key ->
+                Card(group.padding(bottom = 8.dp)) {
+                    AccountRow(key)
+                }
+            }
         }
+    }
+
+    @Composable
+    private fun AccountRow(key: BillAccount) {
+        val linkedId = mapping[key]
+        val linked = accounts.firstOrNull { it.id == linkedId }
+        val type = newTypes[key]
+        val account = linked ?: remember(key, type) { if (autoCreate) key.suggestAccount(type) else null }
+        val (label, tint) = when {
+            linked != null -> "已关联" to colorResource(R.color.icon_type_green)
+            account != null -> "将新建" to colorResource(R.color.md_theme_tertiary)
+            else -> "待关联" to colorResource(R.color.md_theme_primary)
+        }
+        val summary = if (account == null) "选择本地账户" else {
+            val typeName = AccountTypes.nameOf(this, account.type)
+            when {
+                account.name.trim() != key.name -> account.name + " · " + typeName
+                typeName == key.name -> null
+                else -> typeName
+            }
+        }
+        ArrowPreference(
+            title = if (key.borrowTarget) getString(R.string.import_borrow_target, key.name) else key.name,
+            summary = summary,
+            startAction = {
+                val icon = Modifier.padding(end = 6.dp).size(34.dp)
+                if (account != null) {
+                    AndroidView(factory = { ImageView(it) }, modifier = icon,
+                        update = { AccountIconBinder.bind(it, account) })
+                } else {
+                    Icon(painterResource(R.drawable.ot_wallet), null,
+                        icon.background(tint.copy(alpha = .12f), CircleShape).padding(6.dp), tint = tint)
+                }
+            },
+            endActions = {
+                Text(label, Modifier.padding(end = 6.dp).background(tint.copy(alpha = .12f), CircleShape)
+                    .padding(horizontal = 8.dp, vertical = 4.dp), color = tint, fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium)
+            },
+            enabled = !saving,
+            onClick = { pickAccount(key) }
+        )
     }
 
     private fun candidates(key: BillAccount): List<AccountEntity> {
@@ -128,7 +203,10 @@ class ImportAccountActivity : GlassPage() {
 
     private fun pickAccount(key: BillAccount) {
         val choices = candidates(key)
-        val labels = choices.map { it.name + " · " + AccountTypes.nameOf(this, it.type) }.toMutableList()
+        val labels = choices.map {
+            val type = AccountTypes.nameOf(this, it.type)
+            if (it.name == type) it.name else it.name + " · " + type
+        }.toMutableList()
         val canCreate = autoCreate && choices.none { it.name.trim() == key.name }
         if (canCreate) {
             labels.add(getString(R.string.import_account_create))

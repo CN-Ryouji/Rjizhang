@@ -84,18 +84,17 @@ internal fun ImportContent(
                 }
                 Spacer(Modifier.height(14.dp))
             }
-            TextButton(text = stringResource(source.buttonRes), modifier = group,
+            TextButton(text = if (parsing) "正在读取账单…" else stringResource(source.buttonRes), modifier = group,
                 colors = ButtonDefaults.textButtonColorsPrimary(), enabled = !parsing, onClick = onImport)
             Card(group.padding(top = 14.dp)) {
-                ArrowPreference(title = stringResource(R.string.import_manage_title), onClick = onManage)
+                ArrowPreference(title = stringResource(R.string.import_manage_title), enabled = !parsing, onClick = onManage)
             }
         }
     }
 }
 
 @Composable
-private fun SourceRow(source: ImportSource, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
-    val colors = MiuixTheme.colorScheme
+internal fun SourceGlyph(source: ImportSource) {
     val (icon, tint) = when (source) {
         ImportSource.WECHAT -> R.drawable.ot_chat to Color(0xFF15AA68)
         ImportSource.ALIPAY -> R.drawable.ot_wallet to Color(0xFF2889FC)
@@ -104,6 +103,12 @@ private fun SourceRow(source: ImportSource, selected: Boolean, enabled: Boolean,
         ImportSource.OTHER -> R.drawable.ot_book to Color(0xFFF08B32)
         ImportSource.CUSTOM -> R.drawable.ot_template to Color(0xFF8F6ADE)
     }
+    MenuGlyph(icon, tint)
+}
+
+@Composable
+private fun SourceRow(source: ImportSource, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val colors = MiuixTheme.colorScheme
     val accent = colorResource(R.color.md_theme_primary)
     val shape = RoundedCornerShape(13.dp)
     val highlight = if (selected) Modifier.background(accent.copy(alpha = .15f))
@@ -112,7 +117,7 @@ private fun SourceRow(source: ImportSource, selected: Boolean, enabled: Boolean,
         .selectable(selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
         .padding(horizontal = 12.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        MenuGlyph(icon, tint)
+        SourceGlyph(source)
         Text(stringResource(source.titleRes), Modifier.weight(1f), fontSize = 16.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             color = colors.onSurface)

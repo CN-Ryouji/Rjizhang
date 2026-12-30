@@ -1,12 +1,26 @@
 package com.oentap.ledger.transfer.import
 
 import com.oentap.ledger.data.entity.AccountEntity
+import com.oentap.ledger.data.entity.DetailEntity
 import com.oentap.ledger.extra.ExtraAccountIcons
 import com.oentap.ledger.extra.ExtraBanks
 import org.junit.Assert.*
 import org.junit.Test
 
 class ImportAccountTest {
+    @Test fun incomeExpensePreviewDoesNotAskForAccountsOnlyUsedByExcludedTransfers() {
+        val expense = ParsedRow(1L, DetailEntity.TYPE_SPEEDING, 12.0, accountName = "现金")
+        val income = ParsedRow(2L, DetailEntity.TYPE_INCOME, 35.0, accountName = "余额")
+        val transfer = ParsedRow(3L, DetailEntity.TYPE_TRANSFER, 80.0, accountName = "转出卡", account2Name = "转入卡")
+        val parsed = ParseResult(ImportSource.WECHAT, "sample.csv", listOf(expense, transfer, income), skipped = 1)
+        val preview = parsed.forImport(true)
+        assertEquals(listOf(expense, income), preview.rows)
+        assertEquals(setOf(expense.account, income.account), preview.accounts)
+        assertEquals(2, preview.skipped)
+        assertEquals(preview, preview.forImport(true))
+        assertEquals(parsed, parsed.forImport(false))
+    }
+
     @Test fun matchesTheAccountPickerForBanksWalletsAndCreditProducts() {
         for (type in listOf(AccountEntity.TYPE_DEBIT, AccountEntity.TYPE_CREDIT, AccountEntity.TYPE_NET)) {
             for (item in ExtraBanks.listOf(type).filterNot { it.name == "自定义" }) {
