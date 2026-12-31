@@ -11,9 +11,12 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.GravityCompat
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.flowWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import androidx.viewpager2.adapter.FragmentStateAdapter
 import androidx.viewpager2.widget.ViewPager2
@@ -50,6 +53,7 @@ import com.oentap.ledger.auto.AutoConfirmHost
 import com.oentap.ledger.auto.AutoStarter
 import com.oentap.ledger.chart.ChartFragment
 import com.oentap.ledger.core.base.XxFragment
+import com.oentap.ledger.core.util.DateUtils
 import com.oentap.ledger.core.util.applyRecentsSetting
 import com.oentap.ledger.data.AppDatabase
 import com.oentap.ledger.databinding.MainActivityBinding
@@ -75,6 +79,18 @@ class MainActivity : AppCompatActivity() {
     private var showNavigation by mutableStateOf(true)
     private var addPosition by mutableIntStateOf(0)
     private var checkAutoOnLaunch = false
+    private val pageChanges = MutableStateFlow(0L)
+    private var lastDay = DateUtils.dayStart(System.currentTimeMillis())
+
+    /** 每个视图只消费一次同一版本。隐藏时的多次更新在下次显示时合并。 */
+    internal fun observePage(page: XxFragment<*>) {
+        val owner = page.viewLifecycleOwner
+        owner.lifecycleScope.launch {
+            pageChanges.flowWithLifecycle(owner.lifecycle, Lifecycle.State.RESUMED)
+                .distinctUntilChanged()
+                .collect { page.onShow() }
+        }
+    }
 
     /** 数据恢复后重建页面，让首页/账户/报表立刻读到新数据（原版 g4/c.java:22-25 的全局刷新）。 */
     private val restoredReceiver = object : BroadcastReceiver() {
@@ -86,7 +102,18 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** 系统时间变化时刷新桌面小组件（原版 main/MainActivity.java:70-76 的运行期注册；ACTION_TIME_TICK 只能动态注册）。 */
-    private val timeReceiver = com.oentap.ledger.appwidget.SystemTimeReceiver()
+    private val timeReceiver = object : BroadcastReceiver() {
+        private val widgets = com.oentap.ledger.appwidget.SystemTimeReceiver()
+
+        override fun onReceive(context: Context, intent: Intent) {
+            widgets.onReceive(context, intent)
+            val today = DateUtils.dayStart(System.currentTimeMillis())
+            if (today != lastDay || intent.action != Intent.ACTION_TIME_TICK) {
+                lastDay = today
+                pageChanges.value++
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -118,11 +145,8 @@ class MainActivity : AppCompatActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 AppDatabase.get(this@MainActivity).invalidationTracker
-                    .createFlow("detail", emitInitialState = false)
-                    .collect {
-                        supportFragmentManager.fragments.filterIsInstance<XxFragment<*>>()
-                            .filter { it.isResumed }.forEach { it.onShow() }
-                    }
+                    .createFlow("detail", "auto_draft", emitInitialState = false)
+                    .collect { pageChanges.value++ }
             }
         }
         ContextCompat.registerReceiver(
@@ -176,7 +200,10 @@ class MainActivity : AppCompatActivity() {
     // AndroidView attaches after Activity state restoration. Let the adapter bind
     // restored fragment views to their page containers when they become available.
     private fun newPager(context: Context): ViewPager2 {
-        pager = ViewPager2(context).apply { id = R.id.viewpager }
+        pager = ViewPager2(context).apply {
+            id = R.id.viewpager
+            offscreenPageLimit = 2
+        }
         pager.adapter = object : FragmentStateAdapter(this) {
             override fun getItemCount() = 3
             override fun createFragment(position: Int): Fragment = when (position) {
@@ -308,6 +335,9 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        // 从其他 Activity 返回时账本、设置和数据都可能已变；底栏切页不会经过这里。
+        lastDay = DateUtils.dayStart(System.currentTimeMillis())
+        pageChanges.value++
         applyRecentsSetting()
         applyBottomBarSettings()
         runCatching { com.oentap.ledger.appwidget.AppWidget.refresh(this) }

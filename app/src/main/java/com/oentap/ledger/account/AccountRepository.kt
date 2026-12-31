@@ -2,11 +2,14 @@ package com.oentap.ledger.account
 
 import com.oentap.ledger.core.util.DateUtils
 import com.oentap.ledger.data.AppDatabase
+import com.oentap.ledger.data.dao.BalanceEntry
 import com.oentap.ledger.data.entity.AccountEntity
 import com.oentap.ledger.data.entity.DetailEntity
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.util.Calendar
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * 账户是否适用于指定账本。
@@ -50,15 +53,29 @@ class AccountRepository(private val db: AppDatabase) {
 
     suspend fun bookId(): Long = db.accountBookDao().all().firstOrNull()?.id ?: 0L
 
-    /** 全部账本的明细（Room DAO 只能按账本查，账本数量很少，逐本汇总）。 */
+    /** 余额包含所有有效账本和早期没有账本归属的明细。 */
+    private suspend fun activeBookIds(): Set<Long> = books().map { it.id }.toSet() + 0L
+
     suspend fun allDetails(): List<DetailEntity> {
-        val bookIds = db.accountBookDao().all().map { it.id }.toMutableSet()
-        bookIds.add(0L)
         val result = ArrayList<DetailEntity>()
-        bookIds.forEach { id ->
+        activeBookIds().forEach { id ->
             result.addAll(db.detailDao().listRange(id, 0L, Long.MAX_VALUE))
         }
         return result
+    }
+
+    /** 每笔只汇总一次，保留原来的账本、时间顺序，全部累加后再舍入。 */
+    suspend fun balances(): Map<Long, Double> = withContext(Dispatchers.Default) {
+        val totals = mutableMapOf<Long, Double>()
+        activeBookIds().forEach { id ->
+            accumulateBalances(totals, db.detailDao().balanceEntries(id))
+        }
+        totals.mapValues { round(it.value) }
+    }
+
+    suspend fun accountExtras(includeCredit: Boolean): List<DetailEntity> {
+        val creditType = if (includeCredit) AccountEntity.TYPE_CREDIT else null
+        return activeBookIds().flatMap { db.detailDao().accountExtras(it, creditType) }
     }
 
     /** 某账户的明细（转出/转入都算），按时间倒序。 */
@@ -216,8 +233,29 @@ class AccountRepository(private val db: AppDatabase) {
         private fun amountOf(detail: DetailEntity): Double =
             if (detail.accountAmount != 0.0) detail.accountAmount else detail.amount
 
-        private fun amount2Of(detail: DetailEntity): Double =
-            if (detail.accountAmount2 != 0.0) detail.accountAmount2 else detail.amount
+        private inline fun applyChange(
+            type: Int, from: Long, to: Long, amount: Double, accountAmount: Double, accountAmount2: Double,
+            add: (Long, Double) -> Unit
+        ) {
+            val primary = if (accountAmount != 0.0) accountAmount else amount
+            when (type) {
+                DetailEntity.TYPE_INCOME, DetailEntity.TYPE_SYSTEM -> add(from, primary)
+                DetailEntity.TYPE_SPEEDING -> add(from, -primary)
+                DetailEntity.TYPE_TRANSFER, DetailEntity.TYPE_BORROW -> {
+                    add(from, -primary)
+                    add(to, if (accountAmount2 != 0.0) accountAmount2 else amount)
+                }
+            }
+        }
+
+        internal fun accumulateBalances(totals: MutableMap<Long, Double>, entries: List<BalanceEntry>) {
+            entries.forEach { entry ->
+                applyChange(entry.detailType, entry.accountId, entry.account2Id, entry.amount,
+                    entry.accountAmount, entry.accountAmount2) { id, delta ->
+                    totals[id] = (totals[id] ?: 0.0) + delta
+                }
+            }
+        }
 
         /**
          * 由明细汇总账户余额（对应原版 AccountEntity.f(...)）：
@@ -227,16 +265,9 @@ class AccountRepository(private val db: AppDatabase) {
             var balance = 0.0
             details.forEach { detail ->
                 if (detail.isDelete || detail.isPre) return@forEach
-                val amount = amountOf(detail)
-                when (detail.detailType) {
-                    DetailEntity.TYPE_INCOME -> if (detail.accountId == accountId) balance += amount
-                    DetailEntity.TYPE_SPEEDING -> if (detail.accountId == accountId) balance -= amount
-                    DetailEntity.TYPE_TRANSFER, DetailEntity.TYPE_BORROW -> {
-                        if (detail.accountId == accountId) balance -= amount
-                        if (detail.account2Id == accountId) balance += amount2Of(detail)
-                    }
-                    DetailEntity.TYPE_SYSTEM -> if (detail.accountId == accountId) balance += amount
-                    else -> Unit
+                applyChange(detail.detailType, detail.accountId, detail.account2Id, detail.amount,
+                    detail.accountAmount, detail.accountAmount2) { id, delta ->
+                    if (id == accountId) balance += delta
                 }
             }
             return round(balance)

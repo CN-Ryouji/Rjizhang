@@ -30,6 +30,7 @@ import com.oentap.ledger.detail.extra.FeeSplitter
 import com.oentap.ledger.detail.extra.RefundCodec
 import com.oentap.ledger.databinding.DetailCreateActivityBinding
 import com.oentap.ledger.extra.ExtraReconciliation
+import com.oentap.ledger.misc.DetailPhotoStore
 import com.oentap.ledger.setting.SettingExtras
 import com.oentap.ledger.widget.BookSelectSheet
 import com.oentap.ledger.widget.keyboard.OnKbConfirmListener
@@ -764,7 +765,7 @@ class DetailCreateActivity : BaseActivity(), OnKbConfirmListener, OnKbTextChange
                         }
                     state.time = detail.time
                     state.remark = detail.remark.orEmpty()
-                    state.images = runCatching { com.oentap.ledger.misc.DetailPhotoStore.read(detail.img) }.getOrDefault(emptyList())
+                    state.images = DetailPhotoStore.readDetail(detail)
                     // 记账位置（原版 DetailCreateActivityViewModel.java:75 f1885l = mEditEntity.location.getTarget()）
                     state.location = if (detail.locationId > 0L) {
                         runCatching { db.locationDao().find(detail.locationId) }.getOrNull()
@@ -864,9 +865,7 @@ class DetailCreateActivity : BaseActivity(), OnKbConfirmListener, OnKbTextChange
         tab.preferentialAmount = tpl.preferentialAmount
         state.time = tpl.time
         state.remark = tpl.remark.orEmpty()
-        state.images = runCatching {
-            com.oentap.ledger.misc.DetailPhotoStore.read(tpl.img)
-        }.getOrDefault(emptyList())
+        state.images = DetailPhotoStore.read(tpl.img)
     }
 
     /**
@@ -1388,6 +1387,8 @@ class DetailCreateActivity : BaseActivity(), OnKbConfirmListener, OnKbTextChange
             val saveAccountAmount2 = split[3]
             // 借贷页只有「借出」才有收款日，还款/收款不带日期（原版 selected.g() 判断）
             val lendDate = type == 3 && tab.itemTypeName != "还款" && tab.itemTypeName != "收款"
+            // 保留未编辑的原始图片字段；主动删光时则清空两个字段，避免旧图重新出现。
+            val keepPhotos = base != null && draft.editDetail?.let(DetailPhotoStore::readDetail) == state.images
             val entity = DetailEntity(
                 id = state.editingId,
                 bookId = base?.bookId ?: bookId,
@@ -1420,7 +1421,8 @@ class DetailCreateActivity : BaseActivity(), OnKbConfirmListener, OnKbTextChange
                 memberAmount = com.oentap.ledger.budget.BudgetCalc.encodeMemberAmount(
                     memberAmountsToSave, memberCustomIds
                 ),
-                img = if (state.images.isEmpty()) base?.img else com.oentap.ledger.misc.DetailPhotoStore.encode(state.images),
+                img = if (keepPhotos) base?.img else DetailPhotoStore.encode(state.images),
+                photo = if (keepPhotos) base?.photo else null,
                 shopId = state.shopId,
                 shopName = state.shopName.ifEmpty { null },
                 // 编辑关联明细（转账/借贷/退款/分期）时必须带回原关联组，否则会丢组

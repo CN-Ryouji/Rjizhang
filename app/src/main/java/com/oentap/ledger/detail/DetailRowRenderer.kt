@@ -288,7 +288,7 @@ class DetailRowRenderer(
          */
         fun bindPhotoArea(binding: DetailListItemBinding, detail: DetailEntity) {
             val context = binding.root.context
-            val images = photoList(detail)
+            val images = DetailPhotoStore.readDetail(detail)
             if (images.isEmpty()) {
                 binding.layoutImage.visibility = View.GONE
                 binding.imgMask.visibility = View.GONE
@@ -325,12 +325,6 @@ class DetailRowRenderer(
                     card.setOnClickListener(null)
                 }
             }
-        }
-
-        /** 原版 DetailEntity.photo 是 DetailEntity.img 的解析结果，这里按同一口径取图。 */
-        private fun photoList(detail: DetailEntity): List<String> {
-            val fromImg = DetailPhotoStore.read(detail.img)
-            return if (fromImg.isNotEmpty()) fromImg else DetailPhotoStore.read(detail.photo)
         }
 
         /** 原版 `utils/b.r(Context, String, ImageView)`：Glide + centerCrop + ic_image_error 兜底。 */

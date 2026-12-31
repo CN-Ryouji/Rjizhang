@@ -26,6 +26,7 @@ class HomeDayAdapter(
     var accountNames: Map<Long, String>
         get() = renderer.accountNames
         set(value) {
+            if (renderer.accountNames == value) return
             renderer.accountNames = value
             notifyDataSetChanged()
         }
@@ -48,6 +49,7 @@ class HomeDayAdapter(
     var locationAddresses: Map<Long, String>
         get() = renderer.locationAddresses
         set(value) {
+            if (renderer.locationAddresses == value) return
             renderer.locationAddresses = value
             notifyDataSetChanged()
         }

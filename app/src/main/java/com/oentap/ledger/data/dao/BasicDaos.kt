@@ -178,6 +178,9 @@ interface LocationDao {
     @Query("SELECT * FROM location WHERE id = :id")
     suspend fun find(id: Long): LocationEntity?
 
+    @Query("SELECT * FROM location WHERE id IN (:ids)")
+    suspend fun findByIds(ids: List<Long>): List<LocationEntity>
+
     @Query("SELECT * FROM location")
     suspend fun all(): List<LocationEntity>
 }

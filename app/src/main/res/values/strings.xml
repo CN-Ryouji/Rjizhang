@@ -1048,6 +1048,7 @@ Documents/一点记/数据备份
     <string name="detail_action_title">记账选项</string>
     <string name="detail_action_title_sub">设置底部两排选项的显示与顺序</string>
     <string name="detail_add_photo">添加账单图片</string>
+    <string name="detail_view_photos">查看账单图片，共 %1$d 张</string>
     <string name="detail_amount_paste_error">金额无效</string>
     <string name="detail_amount_paste_error2">折合后的金额不能为0</string>
     <string name="detail_calendar_date" formatted="false">%d年%d月</string>
@@ -1202,6 +1203,7 @@ Documents/一点记/数据备份
     <string name="detail_photo_clear_title">清空图片</string>
     <string name="detail_photo_delete">确定删除该图片吗？</string>
     <string name="detail_photo_dialog_tip">点击图片切换大图，长按图片拖动排序</string>
+    <string name="detail_manage_photos">图片管理</string>
     <string name="detail_photo_permission_tip">由于要从外部存储获取相册图片，请您授予应用文件读写权限。</string>
     <string name="detail_photo_save_camera_fail">保存失败：%s</string>
     <string name="detail_photo_save_permission_tip">由于要将图片保存至相册，请您授予应用文件读写权限。</string>

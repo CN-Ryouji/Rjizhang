@@ -60,7 +60,7 @@ class ChartFragment : XxFragment<ChartFragmentBinding>() {
     private var selectedBooks by mutableStateOf<List<Long>>(emptyList())
     private var chartScope: List<Long> = emptyList()
 
-    /** 已装配到 contentLayout 的卡片顺序，用于 onResume 比对是否需要重排。 */
+    /** 已装配到 contentLayout 的卡片顺序，设置变化时用于比对是否需要重排。 */
     private var appliedCardOrder: List<Int> = emptyList()
 
     override fun inflateBinding(inflater: LayoutInflater, container: ViewGroup?): ChartFragmentBinding =
@@ -82,6 +82,7 @@ class ChartFragment : XxFragment<ChartFragmentBinding>() {
         setupContentCards()
         setupToolbar()
         setupSummaryCard()
+        (requireActivity() as MainActivity).observePage(this)
     }
 
     // 卡片装配
@@ -106,7 +107,7 @@ class ChartFragment : XxFragment<ChartFragmentBinding>() {
      * 按设置的顺序重新装配四张卡片。
      *
      * 原版改完顺序会发 `p4.f`，ChartFragment.onEventChartOrderChangedEvent 直接
-     * `initContentLayout(false)` 重建，不用退出报表页；这里 onResume 比对顺序后重排，
+     * `initContentLayout(false)` 重建，不用退出报表页；这里在刷新时比对顺序后重排，
      * 达到同样的即时生效（卡片实例复用，监听不丢）。
      */
     private fun applyCardOrder() {
@@ -414,20 +415,12 @@ class ChartFragment : XxFragment<ChartFragmentBinding>() {
         )
     }
 
-    override fun onResume() {
-        super.onResume()
-        // 账本管理切换账本后，图表也要跟着切
-        if (::repository.isInitialized) {
-            bookId = Settings.get(requireContext()).currentBookId
-        }
-        if (::expenseCard.isInitialized && pendingCardOrder() != appliedCardOrder) {
+    override fun onShow() {
+        bookId = settings.currentBookId
+        if (pendingCardOrder() != appliedCardOrder) {
             applyCardOrder()
         }
-        onShow()
-    }
-
-    override fun onShow() {
-        if (::repository.isInitialized) load()
+        load()
     }
 
     companion object {

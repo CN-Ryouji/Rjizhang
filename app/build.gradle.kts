@@ -12,8 +12,8 @@ android {
         applicationId = "com.oentap.ledger"
         minSdk = 24
         targetSdk = 36
-        versionCode = 133
-        versionName = "0.0.27"
+        versionCode = 134
+        versionName = "0.0.28"
         multiDexEnabled = true
     }
 

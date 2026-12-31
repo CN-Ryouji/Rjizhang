@@ -308,11 +308,11 @@
     </string-array>
     <string-array name="image_quality">
         <item>标清</item>
-        <item>高清</item>
+        <item>原图</item>
     </string-array>
     <string-array name="image_quality_selector">
-        <item>标清（适合日常拍照，节省存储空间）</item>
-        <item>高清（适合发票账单，确保文字清晰）</item>
+        <item>标清（保留完整画面，压缩以节省空间）</item>
+        <item>原图（保留原始尺寸和格式）</item>
     </string-array>
     <string-array name="import_other">
         <item>挖财记账</item>

@@ -6,6 +6,9 @@ import com.oentap.ledger.ui.AccountHeader
 import com.oentap.ledger.ui.ledgerContent
 import android.view.ViewGroup
 import android.widget.Toast
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -28,7 +31,10 @@ import com.oentap.ledger.extra.ExtraKeys
 import com.oentap.ledger.main.MainActivity
 import com.oentap.ledger.manage.BookManageActivity
 import java.util.Calendar
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * 账户首页（原版 account.AccountFragment + account_fragment.xml）。
@@ -41,10 +47,12 @@ class AccountFragment : XxFragment<AccountFragmentBinding>() {
     private lateinit var repository: AccountRepository
     private lateinit var adapter: AccountListAdapter
     private lateinit var touchHelper: ItemTouchHelper
+    private var loadJob: Job? = null
 
     private var groups: MutableList<AccountGroup> = mutableListOf()
     private var summary: AccountSummary = AccountSummary()
     private var hideAmount = false
+    private var canSelectBook by mutableStateOf(false)
     private var bookIcon: String? = null
     private var bookTextDark = false
     private var currencyTable: ExtraCurrencyTable? = null
@@ -69,22 +77,18 @@ class AccountFragment : XxFragment<AccountFragmentBinding>() {
         hideAmount = Settings.get(requireContext()).flag(KEY_HIDE_AMOUNT)
         setupToolbar()
         setupList()
-    }
-
-    override fun onResume() {
-        super.onResume()
-        onShow()
+        (requireActivity() as MainActivity).observePage(this)
     }
 
     override fun onShow() {
-        if (view == null || !::repository.isInitialized) return
-        viewLifecycleOwner.lifecycleScope.launch { reload() }
+        canSelectBook = !Settings.get(requireContext()).hideBookBar
+        loadJob?.cancel()
+        loadJob = viewLifecycleOwner.lifecycleScope.launch { reload() }
     }
 
     // ---------------- 工具栏 ----------------
 
     private fun setupToolbar() {
-        val canSelectBook = !Settings.get(requireContext()).hideBookBar
         binding.toolbar.ledgerContent {
             AccountHeader(
                 onMenu = { (activity as? MainActivity)?.openDrawer() },
@@ -241,31 +245,39 @@ class AccountFragment : XxFragment<AccountFragmentBinding>() {
 
     private suspend fun reload() {
         val settings = Settings.get(requireContext())
+        val db = database
         val bookId = settings.currentBookId.takeIf { it > 0L } ?: repository.bookId()
         val book = repository.book(bookId)
-        bookIcon = book?.icon
-        // 原版 AccountFragment.updateCover()：useCount == 1 时封面文字切深色
-        bookTextDark = book?.useCount == 1L
         val allAccounts = repository.accounts()
         val accounts = allAccounts.filter { it.belongsToBook(bookId) }
-        val details = repository.allDetails()
-        // 原版 utils.b.f 以当前账本本位币判断是否追加币种代号（currency.c.i）。
-        currencyTable = ExtraCurrencyTable.of(database, book?.currency ?: 0)
-        val rows = accounts.map { account ->
-            val balance = AccountRepository.balanceOf(account.id, details)
-            if (account.balance != balance || account.balanceCurrency != balance) {
-                repository.updateBalance(account.id, balance)
+        val balances = repository.balances()
+        val creditIds = accounts.filter { AccountTypes.isCredit(it.type) }.map { it.id }.toSet()
+        val (rows, newSummary) = withContext(Dispatchers.Default) {
+            val details = repository.accountExtras(creditIds.isNotEmpty())
+            val creditDetails = creditIds.associateWith { mutableListOf<DetailEntity>() }
+            details.forEach { detail ->
+                creditDetails[detail.accountId]?.add(detail)
+                if (detail.account2Id != detail.accountId) creditDetails[detail.account2Id]?.add(detail)
             }
-            // 原版账户列表绑定前会调用 AccountEntity.j() 写 sumRepayCurrency，供信用账户第二行使用。
-            val sumRepay = if (AccountTypes.isCredit(account.type)) {
-                AccountCredit.outstanding(account, balance, details).amount
-            } else {
-                0.0
+            val rows = accounts.map { account ->
+                val balance = balances[account.id] ?: 0.0
+                if (account.balance != balance || account.balanceCurrency != balance) {
+                    repository.updateBalance(account.id, balance)
+                }
+                val related = creditDetails[account.id]
+                val sumRepay = if (related != null) {
+                    refreshCreditFeeMark(db, account, related)
+                    AccountCredit.outstanding(account, balance, related).amount
+                } else {
+                    account.showCreditFeeMark = false
+                    0.0
+                }
+                AccountRow(account, balance, sumRepay)
             }
-            AccountRow(account, balance, sumRepay)
+            rows to buildSummary(rows, details, settings.bxInclude)
         }
         // 原版 AccountDetailViewModel.g() case0：加载账户后先 entity.i() 算共享额度并缓存到表。
-        if (rows.any { AccountTypes.isCredit(it.account.type) }) {
+        if (creditIds.isNotEmpty()) {
             // 原版 i() 累加成员 balanceCurrency（含未入账分期扣减），这里先把分期算出来。
             val installments = HashMap<Long, Double>()
             allAccounts.forEach { account ->
@@ -278,8 +290,7 @@ class AccountFragment : XxFragment<AccountFragmentBinding>() {
             rows.forEach { row ->
                 if (!AccountTypes.isCredit(row.account.type)) return@forEach
                 val maxLimit = AccountCredit.maxLimit(row.account, allAccounts) { member ->
-                    val raw = rows.firstOrNull { it.account.id == member.id }?.balance
-                        ?: AccountRepository.balanceOf(member.id, details)
+                    val raw = balances[member.id] ?: 0.0
                     raw - (installments[member.id] ?: 0.0)
                 }
                 if (row.account.maxLimit != maxLimit) {
@@ -288,14 +299,16 @@ class AccountFragment : XxFragment<AccountFragmentBinding>() {
                 }
             }
         }
-        rows.forEach { row -> refreshCreditFeeMark(row.account, details) }
-        summary = buildSummary(rows, details)
-
+        // 原版 utils.b.f 以当前账本本位币判断是否追加币种代号（currency.c.i）。
+        currencyTable = ExtraCurrencyTable.of(db, book?.currency ?: 0)
         storedExpand = ExtraAccountTypes.loadGroupExpand(database)
         sortMode = ExtraAccountStore(database).sortMode()
         creditSortAuto = ExtraConfig.getBoolean(database, ExtraKeys.CREDIT_SORT_AUTO, false)
         creditSortAutoAmount = ExtraConfig.getBoolean(database, ExtraKeys.CREDIT_SORT_AUTO_AMOUNT, false)
         groups = buildGroups(rows)
+        bookIcon = book?.icon
+        bookTextDark = book?.useCount == 1L
+        summary = newSummary
         maskId = resolveMaskId(accounts)
         render()
     }
@@ -307,7 +320,7 @@ class AccountFragment : XxFragment<AccountFragmentBinding>() {
      * - 卡片金额/笔数 = **当前账本全部账户**的待报销（detailType=支出、bx=待报销、未删除、非预记账）；
      * - 净资产只在「计入净资产」的账户上叠加，且受「待报销计入净资产」开关控制。
      */
-    private fun buildSummary(rows: List<AccountRow>, details: List<DetailEntity>): AccountSummary {
+    private fun buildSummary(rows: List<AccountRow>, details: List<DetailEntity>, includeBx: Boolean): AccountSummary {
         val accountIds = rows.mapTo(HashSet()) { it.account.id }
         val netAssetAccounts = rows.filter { it.account.isRecordNetAssets }.map { it.account.id }.toSet()
         var total = 0.0
@@ -327,7 +340,7 @@ class AccountFragment : XxFragment<AccountFragmentBinding>() {
                 !it.isDelete && !it.isPre
         }
         val bxAmountAll = bxPending.sumOf { com.oentap.ledger.bx.BxFormat.bxRemain(it) }
-        if (Settings.get(requireContext()).bxInclude) {
+        if (includeBx) {
             total += bxPending.filter { netAssetAccounts.contains(it.accountId) }
                 .sumOf { com.oentap.ledger.bx.BxFormat.bxRemain(it) }
         }
@@ -388,12 +401,8 @@ class AccountFragment : XxFragment<AccountFragmentBinding>() {
      * 信用账户年费徽标（原版 AccountEntity.s() + AccountManageViewModel）：
      * 存在年费规则、周期已开始且当前周期内未达标时显示（showCreditFeeMark）。
      */
-    private suspend fun refreshCreditFeeMark(account: AccountEntity, details: List<DetailEntity>) {
-        if (!AccountTypes.isCredit(account.type)) {
-            account.showCreditFeeMark = false
-            return
-        }
-        val fee = ExtraCreditFeeStore.load(database, account.id)
+    private suspend fun refreshCreditFeeMark(db: AppDatabase, account: AccountEntity, details: List<DetailEntity>) {
+        val fee = ExtraCreditFeeStore.load(db, account.id)
         if (fee == null) {
             account.showCreditFeeMark = false
             return

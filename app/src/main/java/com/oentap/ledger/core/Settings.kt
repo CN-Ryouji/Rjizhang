@@ -163,7 +163,7 @@ class Settings private constructor(private val sp: SharedPreferences) {
             sp.edit().putInt(KEY_TYPE_COUNT, value).apply()
         }
 
-    /** 账单图片质量：0 标清 / 1 高清。 */
+    /** 账单图片质量：0 标清 / 1 原图（兼容原来的高清选项）。 */
     var imageQuality: Int
         get() = sp.getInt(KEY_IMAGE_QUALITY, 1).coerceIn(0, 1)
         set(value) {

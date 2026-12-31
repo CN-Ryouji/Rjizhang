@@ -7,7 +7,6 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.ItemTouchHelper
@@ -30,6 +29,7 @@ import com.oentap.ledger.ui.BookHeader
 import com.oentap.ledger.ui.FirstEntry
 import com.oentap.ledger.ui.ledgerContent
 import com.oentap.ledger.transfer.TransferEntry
+import com.oentap.ledger.account.AccountRepository
 import com.oentap.ledger.budget.BudgetActivity
 import com.oentap.ledger.budget.BudgetCalc
 import com.oentap.ledger.budget.BudgetRepository
@@ -40,15 +40,14 @@ import com.oentap.ledger.core.util.AmountUtils
 import com.oentap.ledger.core.util.DateUtils
 import com.oentap.ledger.core.util.UiUtils
 import com.oentap.ledger.data.AppDatabase
+import com.oentap.ledger.data.dao.HomeTotals
 import com.oentap.ledger.data.entity.DetailEntity
-import com.oentap.ledger.data.repo.LedgerRepository
 import com.oentap.ledger.databinding.MainHomeFragmentBinding
 import com.oentap.ledger.databinding.MainHomeFragmentDetailListBinding
 import com.oentap.ledger.databinding.MainHomeListFootBinding
 import com.oentap.ledger.detail.DetailActions
 import com.oentap.ledger.detail.DetailFormat
 import com.oentap.ledger.detail.DetailListActivity
-import com.oentap.ledger.detail.DetailVisibility
 import com.oentap.ledger.main.home.BookDataConfig
 import com.oentap.ledger.main.home.HomeBudgetAdapter
 import com.oentap.ledger.main.home.HomeDayAdapter
@@ -59,18 +58,19 @@ import com.oentap.ledger.transfer.TransferPrefs
 import com.oentap.ledger.transfer.backup.BackupDialogSheet
 import com.oentap.ledger.transfer.backup.BackupScheduler
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.math.BigDecimal
-import java.math.RoundingMode
 import java.util.Calendar
 
 /** 首页：封面卡（三栏可配置）+ 最近明细 + 预算 + 快捷入口 + 今日日历卡 + 记一笔。 */
 class HomeFragment : XxFragment<MainHomeFragmentBinding>() {
 
-    private lateinit var repository: LedgerRepository
+    private var loadJob: Job? = null
+    private var budgetJob: Job? = null
     private lateinit var listBinding: MainHomeFragmentDetailListBinding
     private lateinit var adapter: HomeDayAdapter
 
@@ -82,27 +82,13 @@ class HomeFragment : XxFragment<MainHomeFragmentBinding>() {
 
     private var coverKey: String? by mutableStateOf(null)
 
-    /** 首次加载是否已完成；用于避免 initView 与首个 onResume 各刷一次（P2-1）。 */
-    private var initialLoadDone = false
-
     /** 最近一次首页三栏金额，进首页设置预览时带过去（原版 c4/a.java:184-185）。 */
     private var columnValues: List<Double> = listOf(0.0, 0.0, 0.0)
-
-    /** 当前月的起止（按账本 monthStartDay 口径）。 */
-    private var monthStart: Long = 0L
-    private var monthEnd: Long = 0L
 
     override fun inflateBinding(inflater: LayoutInflater, container: ViewGroup?): MainHomeFragmentBinding =
         MainHomeFragmentBinding.inflate(inflater, container, false)
 
     override fun initView(savedInstanceState: Bundle?) {
-        repository = LedgerRepository(AppDatabase.get(requireContext()))
-        val settings = Settings.get(requireContext())
-        bookId = settings.currentBookId
-        val now = Calendar.getInstance()
-        year = now.get(Calendar.YEAR)
-        month = now.get(Calendar.MONTH)
-
         setupToolbar()
         setupTopCard()
         setupList()
@@ -132,14 +118,7 @@ class HomeFragment : XxFragment<MainHomeFragmentBinding>() {
             }
         }
 
-        viewLifecycleOwner.lifecycleScope.launch {
-            if (bookId == 0L) {
-                bookId = AppDatabase.get(requireContext()).accountBookDao().all().firstOrNull()?.id ?: 0L
-                settings.currentBookId = bookId
-            }
-            loadBookName()
-            reloadInternal()
-        }
+        (requireActivity() as MainActivity).observePage(this)
     }
 
     // ---------------- 工具栏 ----------------
@@ -174,7 +153,6 @@ class HomeFragment : XxFragment<MainHomeFragmentBinding>() {
     }
 
     override fun onDestroyView() {
-        initialLoadDone = false
         calendarCard = null
         moduleContainers.clear()
         super.onDestroyView()
@@ -200,21 +178,11 @@ class HomeFragment : XxFragment<MainHomeFragmentBinding>() {
     private var quickEntryList: RecyclerView? = null
     private var quickEntryAdapter: HomeQuickEntryAdapter? = null
     private var quickTipView: View? = null
-    private var quickEntryRebuilding = false
 
-    private var budgetList: RecyclerView? = null
     private var budgetAdapter: HomeBudgetAdapter? = null
     private var budgetFoot: View? = null
-    private var budgetEmptyView: View? = null
 
     private var calendarCard: ComposeView? = null
-
-    private fun loadBookName() {
-        viewLifecycleOwner.lifecycleScope.launch {
-            val book = AppDatabase.get(requireContext()).accountBookDao().find(bookId)
-            bookName = book?.name ?: "日常账本"
-        }
-    }
 
     // ---------------- 顶部封面卡 ----------------
 
@@ -239,24 +207,22 @@ class HomeFragment : XxFragment<MainHomeFragmentBinding>() {
             }
     }
 
-    private fun applyCover() {
-        viewLifecycleOwner.lifecycleScope.launch {
-            val ctx = requireContext()
-            val dao = AppDatabase.get(ctx).accountBookDao()
-            val book = dao.find(bookId)
-            var icon = book?.icon?.takeIf { it.isNotEmpty() }
-            if (icon == null) {
-                // 老版本只有一个全局封面：首次进首页时迁移到当前账本，然后清掉全局值
-                val legacy = Settings.get(ctx).homeCover
-                if (legacy.isNotEmpty() && book != null) {
-                    book.icon = legacy
-                    dao.update(book)
-                    Settings.get(ctx).homeCover = ""
-                    icon = legacy
-                }
-            }
-            coverKey = icon
+    private suspend fun loadBook(db: AppDatabase, settings: Settings): BookDataConfig {
+        val dao = db.accountBookDao()
+        val book = if (settings.currentBookId == 0L) {
+            dao.all().firstOrNull()?.also { settings.currentBookId = it.id }
+        } else dao.find(settings.currentBookId)
+        bookId = settings.currentBookId
+        bookName = book?.name ?: "日常账本"
+        coverTextDark = book?.useCount == 1L
+        // 老版本只有一个全局封面，首次进入时迁移到当前账本。
+        if (book != null && book.icon.isNullOrEmpty() && settings.homeCover.isNotEmpty()) {
+            book.icon = settings.homeCover
+            dao.update(book)
+            settings.homeCover = ""
         }
+        coverKey = book?.icon?.ifEmpty { null }
+        return BookDataConfig.load(db, book, settings)
     }
 
     private fun module(type: Int): LinearLayout = moduleContainers.getOrPut(type) {
@@ -297,13 +263,6 @@ class HomeFragment : XxFragment<MainHomeFragmentBinding>() {
             onLongClick = { detail -> showDetailActions(detail) }
         )
         listBinding.rvList.layoutManager = LinearLayoutManager(requireContext())
-        viewLifecycleOwner.lifecycleScope.launch {
-            val db = AppDatabase.get(requireContext())
-            adapter.accountNames = db.accountDao().all().associate { it.id to it.name }
-            val subCategories = db.subCategoryDao().all()
-            adapter.subCategoryIcons = subCategories.associate { it.id to it.icon }
-            adapter.subCategoryTints = subCategories.associate { it.id to it.tint }
-        }
         val ctx = requireContext()
         listBinding.rvList.addItemDecoration(MaterialDividerItemDecoration(ctx, RecyclerView.VERTICAL).apply {
             dividerInsetStart = UiUtils.dp(ctx, 62f)
@@ -365,9 +324,7 @@ class HomeFragment : XxFragment<MainHomeFragmentBinding>() {
         list.adapter = budgetAdapter
         list.setEmptyView(empty)
         empty.setOnClickListener { BudgetActivity.start(requireContext()) }
-        budgetList = list
         this.budgetAdapter = budgetAdapter
-        budgetEmptyView = empty
         module(2).addView(card)
 
         // 「更多预算」foot（原版 home_budget_list_foot，点击进预算页）
@@ -384,22 +341,29 @@ class HomeFragment : XxFragment<MainHomeFragmentBinding>() {
 
     /** 重建首页预算列表；无「首页显示」预算时走 empty_view（原版 home_budget_foot）。 */
     private fun refreshBudgetList() {
-        val list = budgetList ?: return
+        budgetJob?.cancel()
         val settings = Settings.get(requireContext())
         val visible = settings.showBudget && settings.homeBudgetItem
         module(2).visibility = if (visible) View.VISIBLE else View.GONE
         budgetFoot?.visibility = if (visible && !settings.homeBudgetHideMore) View.VISIBLE else View.GONE
         if (!visible) return
-        viewLifecycleOwner.lifecycleScope.launch {
+        budgetJob = viewLifecycleOwner.lifecycleScope.launch {
             val ctx = context ?: return@launch
             val repo = BudgetRepository.get(ctx)
             val startDay = settings.monthStartDay
             val weekDay = settings.weekStartDay
+            val requestedBook = bookId
+            val requestedYear = year
+            val requestedMonth = month
             val rows = ArrayList<HomeBudgetAdapter.Row>()
             for (detailType in intArrayOf(0, 1, 2)) {
                 val groups = try {
-                    repo.loadGroups(bookId, detailType, BudgetRepository.DATE_TYPE_ALL, year, month, startDay, weekDay)
+                    withContext(Dispatchers.Default) {
+                        repo.loadGroups(requestedBook, detailType, BudgetRepository.DATE_TYPE_ALL,
+                            requestedYear, requestedMonth, startDay, weekDay)
+                    }
                 } catch (e: Exception) {
+                    ensureActive()
                     emptyList()
                 }
                 groups.forEach { group ->
@@ -407,7 +371,7 @@ class HomeFragment : XxFragment<MainHomeFragmentBinding>() {
                         rows.add(
                             HomeBudgetAdapter.Row(
                                 item = item,
-                                summary = BudgetCalc.summaryWith(item, item.speeding, year, month, startDay, weekDay)
+                                summary = BudgetCalc.summaryWith(item, item.speeding, requestedYear, requestedMonth, startDay, weekDay)
                             )
                         )
                     }
@@ -448,97 +412,78 @@ class HomeFragment : XxFragment<MainHomeFragmentBinding>() {
         calendarCard = ComposeView(requireContext()).also { module(8).addView(it, params) }
     }
 
-    private fun renderTodayCard(details: List<DetailEntity>) {
+    private fun renderTodayCard(totals: HomeTotals) {
         val card = calendarCard ?: return
         val now = System.currentTimeMillis()
-        val start = DateUtils.dayStart(now)
-        val end = start + DAY_MS
-        var income = 0.0
-        var expense = 0.0
-        var count = 0
-        details.forEach { detail ->
-            if (detail.time < start || detail.time >= end) return@forEach
-            if (detail.isPre || detail.isNotInclude || detail.bx != DetailEntity.BX_NONE) return@forEach
-            if (detail.detailType == DetailEntity.TYPE_INCOME) income += detail.amount - detail.refundAmount
-            if (detail.detailType == DetailEntity.TYPE_SPEEDING) expense += detail.amount - detail.refundAmount
-            count++
-        }
         val context = requireContext()
         val hide = Settings.get(context).hideAmount
         fun amount(value: Double) = if (hide) "••••" else AmountUtils.display(value, true)
         fun color(type: Int) = Color(DetailFormat.amountColor(context, type, DetailEntity.BX_NONE, false))
         card.ledgerContent {
-            TodayCard(DateUtils.dayHeader(now), count, amount(income), amount(expense),
+            TodayCard(DateUtils.dayHeader(now), totals.count, amount(totals.income), amount(totals.expense),
                 color(DetailEntity.TYPE_INCOME), color(DetailEntity.TYPE_SPEEDING), ::openCalendar)
         }
     }
 
     // ---------------- 快捷入口 ----------------
 
-    private fun refreshQuickEntry() {
+    private suspend fun refreshQuickEntry() {
         val list = quickEntryList ?: return
-        if (quickEntryRebuilding) return
-        quickEntryRebuilding = true
-        viewLifecycleOwner.lifecycleScope.launch {
-            val ctx = context ?: run {
-                quickEntryRebuilding = false
-                return@launch
-            }
-            val settings = Settings.get(ctx)
-            // P1-2：开关关闭时整卡（不是只藏列表）GONE，原版 updateQuickEntry 直接 return
-            if (!settings.homeShowQuickEntry) {
-                quickEntryCard?.visibility = View.GONE
-                quickEntryRebuilding = false
-                return@launch
-            }
-            quickEntryCard?.visibility = View.VISIBLE
-            val ids = try {
-                com.oentap.ledger.scheme.QuickEntryStore.homeIds(ctx)
-            } catch (e: Exception) {
-                android.util.Log.w("XxHomeQuick", "读取快捷入口配置失败", e)
-                emptyList()
-            }
-            val defs = ids.mapNotNull { com.oentap.ledger.scheme.QuickEntryDefs.find(it) }
-            val counts = try {
-                com.oentap.ledger.scheme.QuickEntryCounts.load(ctx)
-            } catch (e: Exception) {
-                com.oentap.ledger.scheme.QuickEntryCounts.Counts()
-            }
-            val tiles = ArrayList<QuickTile>(defs.size + 1)
-            defs.forEach { def ->
-                val title = com.oentap.ledger.scheme.QuickEntryCounts.title(ctx, def.id, counts)
-                tiles.add(
-                    QuickTile(
-                        defId = def.id,
-                        title = title,
-                        iconRes = def.iconRes,
-                        tint = ctx.getColor(def.tintRes),
-                        onTint = ctx.getColor(def.onTintRes)
-                    ) { com.oentap.ledger.scheme.QuickEntryDefs.open(ctx, def.id) }
-                )
-            }
-            // 原版 d.b(context, true) 末尾固定追加「全部」（t3.a case 0：ic_photo_manage、type_10）
+        val ctx = requireContext()
+        val settings = Settings.get(ctx)
+        // P1-2：开关关闭时整卡（不是只藏列表）GONE，原版 updateQuickEntry 直接 return
+        if (!settings.homeShowQuickEntry) {
+            quickEntryCard?.visibility = View.GONE
+            return
+        }
+        quickEntryCard?.visibility = View.VISIBLE
+        val ids = try {
+            com.oentap.ledger.scheme.QuickEntryStore.homeIds(ctx)
+        } catch (e: Exception) {
+            android.util.Log.w("XxHomeQuick", "读取快捷入口配置失败", e)
+            emptyList()
+        }
+        val defs = ids.mapNotNull { com.oentap.ledger.scheme.QuickEntryDefs.find(it) }
+        val counts = try {
+            com.oentap.ledger.scheme.QuickEntryCounts.load(ctx)
+        } catch (e: Exception) {
+            com.oentap.ledger.scheme.QuickEntryCounts.Counts()
+        }
+        val tiles = ArrayList<QuickTile>(defs.size + 1)
+        defs.forEach { def ->
+            val title = com.oentap.ledger.scheme.QuickEntryCounts.title(ctx, def.id, counts)
             tiles.add(
                 QuickTile(
-                    defId = -1,
-                    title = ctx.getString(R.string.detail_type_all),
-                    iconRes = R.drawable.ic_photo_manage,
-                    tint = ctx.getColor(R.color.type_10),
-                    onTint = ctx.getColor(R.color.on_type_10)
-                ) { com.oentap.ledger.scheme.QuickEntryActivity.start(ctx) }
+                    defId = def.id,
+                    title = title,
+                    iconRes = def.iconRes,
+                    tint = ctx.getColor(def.tintRes),
+                    onTint = ctx.getColor(def.onTintRes)
+                ) { com.oentap.ledger.scheme.QuickEntryDefs.open(ctx, def.id) }
             )
-            quickEntryAdapter?.submit(tiles)
-            list.visibility = View.VISIBLE
-            // 原版 updateQuickEntry：非 VIP 且 useDayCache>30 且已过 2026-03-05 时显示推广遮罩
-            val useDayCache = try {
-                AppDatabase.get(ctx).configDao().get()?.useDayCache ?: 0
-            } catch (e: Exception) {
-                0
-            }
-            val showTip = useDayCache > 30 && System.currentTimeMillis() >= TIP_CUTOFF
-            quickTipView?.visibility = if (showTip) View.VISIBLE else View.GONE
-            quickEntryRebuilding = false
         }
+        // 末尾固定追加「全部」。
+        tiles.add(
+            QuickTile(
+                defId = -1,
+                title = ctx.getString(R.string.detail_type_all),
+                iconRes = R.drawable.ot_grid,
+                tint = ctx.getColor(R.color.type_10),
+                onTint = ctx.getColor(R.color.on_type_10)
+            ) { com.oentap.ledger.scheme.QuickEntryActivity.start(ctx) }
+        )
+        currentCoroutineContext().ensureActive()
+        quickEntryAdapter?.submit(tiles)
+        list.visibility = View.VISIBLE
+        // 原版 updateQuickEntry：非 VIP 且 useDayCache>30 且已过 2026-03-05 时显示推广遮罩
+        val useDayCache = try {
+            AppDatabase.get(ctx).configDao().get()?.useDayCache ?: 0
+        } catch (e: Exception) {
+            0
+        }
+        val showTip = useDayCache > 30 && System.currentTimeMillis() >= TIP_CUTOFF
+        currentCoroutineContext().ensureActive()
+        quickTipView?.visibility = if (showTip) View.VISIBLE else View.GONE
     }
 
     /**
@@ -632,51 +577,55 @@ class HomeFragment : XxFragment<MainHomeFragmentBinding>() {
         }
         quickEntryCard = card
         module(3).addView(card)
-        refreshQuickEntry()
     }
 
     // ---------------- 数据加载 ----------------
 
     private fun reload() {
-        binding.refresh.isRefreshing = true
-        viewLifecycleOwner.lifecycleScope.launch { reloadInternal() }
+        loadJob?.cancel()
+        budgetJob?.cancel()
+        loadJob = viewLifecycleOwner.lifecycleScope.launch { reloadInternal() }
     }
 
-    private suspend fun reloadInternal() {
+    private suspend fun reloadInternal() = coroutineScope {
         val settings = Settings.get(requireContext())
         val db = AppDatabase.get(requireContext())
-        // 原版 HomeFragment.updateCover()：以当前账本 useCount 为准，而非全局设置
-        coverTextDark = db.accountBookDao().find(bookId)?.useCount == 1L
-        val range = DateUtils.monthRange(year, month, settings.monthStartDay)
-        monthStart = range.first
-        monthEnd = range.second
-
-        // isPre 的预记账不参与统计，隐藏的「余额变更」系统记录按设置过滤
-        val alive = DetailVisibility.filter(db.detailDao().listRange(bookId, 0L, Long.MAX_VALUE), settings.hideSystemType)
-        val normal = alive.filter { !it.isPre }
-
-        val columns = computeHomeColumns(settings, db, normal)
-        currentCoroutineContext().ensureActive()
-        render(columns, normal)
+        val config = loadBook(db, settings)
+        val now = Calendar.getInstance()
+        year = now.get(Calendar.YEAR)
+        month = now.get(Calendar.MONTH)
+        val today = DateUtils.dayStart(now.timeInMillis)
+        launch { refreshQuickEntry() }
+        val recent = db.detailDao().recentForHome(bookId, settings.hideSystemType)
+        val todayTotals = db.detailDao().homeTotals(bookId, settings.hideSystemType, today, today + DAY_MS)
+        val columns = computeHomeColumns(settings, db, config, now.timeInMillis, todayTotals)
+        if (recent.isNotEmpty()) {
+            val accounts = db.accountDao().all()
+            val subCategories = db.subCategoryDao().all()
+            val locations = locationAddresses(db, recent)
+            ensureActive()
+            adapter.accountNames = accounts.associate { it.id to it.name }
+            adapter.subCategoryIcons = subCategories.associate { it.id to it.icon }
+            adapter.subCategoryTints = subCategories.associate { it.id to it.tint }
+            adapter.locationAddresses = locations
+        }
+        ensureActive()
+        render(columns, recent, todayTotals)
         refreshBudgetList()
-        renderTodayCard(normal)
-        applyCover()
-        refreshHomeTips(normal)
+        launch { refreshHomeTips(recent) }
         applyHomeOrder()
         binding.refresh.isRefreshing = false
-        initialLoadDone = true
     }
 
     /** 按当前账本 dataConfig（h1/h2/h3）计算封面卡三栏：标题 + 金额（P0-3）。 */
     private suspend fun computeHomeColumns(
         settings: Settings,
         db: AppDatabase,
-        details: List<DetailEntity>
+        config: BookDataConfig,
+        now: Long,
+        today: HomeTotals
     ): List<Pair<String, Double>> {
-        val config = BookDataConfig.load(db, bookId, settings)
         val keys = intArrayOf(config.h1, config.h2, config.h3)
-        val now = System.currentTimeMillis()
-        val today = DateUtils.dayStart(now)
         // 原版 q2/d.s(date)：本周起始按账本 weekStart（1=周一…7=周日）
         val weekStart = com.oentap.ledger.budget.BudgetPeriod.startOfWeek(now, settings.weekStartDay)
         val weekEnd = weekStart + 7 * DAY_MS
@@ -694,18 +643,12 @@ class HomeFragment : XxFragment<MainHomeFragmentBinding>() {
             add(Calendar.YEAR, 1)
         }.timeInMillis
 
-        // 原版 c3/q.java：F = sum(amount) - sum(refundAmount)，只统计 isPre=0 / bx=0 / isNotInclude=0
-        fun sum(type: Int, start: Long, end: Long): Double = details.asSequence()
-            .filter {
-                it.detailType == type && it.bx == DetailEntity.BX_NONE && !it.isNotInclude &&
-                    it.time >= start && it.time < end
-            }
-            .sumOf { it.amount - it.refundAmount }
-
-        // 本月区间按账本 monthStartDay 口径（P2-6）
-        val monthExpense = sum(DetailEntity.TYPE_SPEEDING, monthStart, monthEnd)
-        val monthIncome = sum(DetailEntity.TYPE_INCOME, monthStart, monthEnd)
-        val monthBalance = monthIncome - monthExpense
+        // 三栏共用同一时段的汇总，只查询用户选择的时间范围。
+        val cache = mutableMapOf<Pair<Long, Long>, HomeTotals>()
+        suspend fun totals(range: Pair<Long, Long>): HomeTotals = cache.getOrPut(range) {
+            db.detailDao().homeTotals(bookId, settings.hideSystemType, range.first, range.second)
+        }
+        val monthRange = DateUtils.monthRange(year, month, settings.monthStartDay)
         val passedDays = passedDaysOfMonth(settings.monthStartDay, now).toDouble()
         val remainDays = remainDaysOfMonth(settings.monthStartDay, now).toDouble()
 
@@ -721,10 +664,10 @@ class HomeFragment : XxFragment<MainHomeFragmentBinding>() {
         var assets = 0.0
         var debts = 0.0
         if (keys.any { it in 13..15 }) {
-            val accountRepo = com.oentap.ledger.account.AccountRepository(db)
-            val accountDetails = accountRepo.allDetails()
+            val accountRepo = AccountRepository(db)
+            val balances = accountRepo.balances()
             accountRepo.accounts().forEach { account ->
-                val balance = com.oentap.ledger.account.AccountRepository.balanceOf(account.id, accountDetails)
+                val balance = balances[account.id] ?: 0.0
                 if (balance >= 0) assets += balance else debts += -balance
             }
         }
@@ -733,35 +676,36 @@ class HomeFragment : XxFragment<MainHomeFragmentBinding>() {
         return keys.map { key ->
             val title = SettingOptions.homeColumnName(key)
             val value = when (key) {
-                0 -> sum(DetailEntity.TYPE_SPEEDING, today, today + DAY_MS)
-                1 -> sum(DetailEntity.TYPE_INCOME, today, today + DAY_MS)
-                2 -> sum(DetailEntity.TYPE_INCOME, today, today + DAY_MS) - sum(DetailEntity.TYPE_SPEEDING, today, today + DAY_MS)
-                16 -> sum(DetailEntity.TYPE_SPEEDING, weekStart, weekEnd)
-                17 -> sum(DetailEntity.TYPE_INCOME, weekStart, weekEnd)
-                18 -> sum(DetailEntity.TYPE_INCOME, weekStart, weekEnd) - sum(DetailEntity.TYPE_SPEEDING, weekStart, weekEnd)
-                3 -> monthExpense
-                4 -> monthIncome
-                5 -> monthBalance
-                6 -> sum(DetailEntity.TYPE_SPEEDING, yearStart, yearEnd)
-                7 -> sum(DetailEntity.TYPE_INCOME, yearStart, yearEnd)
-                8 -> sum(DetailEntity.TYPE_INCOME, yearStart, yearEnd) - sum(DetailEntity.TYPE_SPEEDING, yearStart, yearEnd)
+                0 -> today.expense
+                1 -> today.income
+                2 -> today.balance
+                16 -> totals(weekStart to weekEnd).expense
+                17 -> totals(weekStart to weekEnd).income
+                18 -> totals(weekStart to weekEnd).balance
+                3 -> totals(monthRange).expense
+                4 -> totals(monthRange).income
+                5 -> totals(monthRange).balance
+                6 -> totals(yearStart to yearEnd).expense
+                7 -> totals(yearStart to yearEnd).income
+                8 -> totals(yearStart to yearEnd).balance
                 23 -> {
                     // 原版 c3/q.java key 23：max(EPS, max(EPS, (剩余预算+本月已花)/剩余天数) - 本月已花)
                     val remain = budget?.remain ?: 0.0
+                    val monthExpense = totals(monthRange).expense
                     val perDay = (remain + monthExpense) / remainDays.coerceAtLeast(epsilon)
                     Math.max(epsilon, Math.max(epsilon, perDay) - monthExpense)
                 }
                 9 -> budget?.remain ?: 0.0
                 10 -> Math.max(epsilon, budget?.remain ?: 0.0) / remainDays
-                11 -> monthExpense / passedDays
-                12 -> monthIncome / passedDays
-                19 -> monthBalance / passedDays
+                11 -> totals(monthRange).expense / passedDays
+                12 -> totals(monthRange).income / passedDays
+                19 -> totals(monthRange).balance / passedDays
                 13 -> assets - debts
                 14 -> assets
                 15 -> debts
-                20 -> sum(DetailEntity.TYPE_SPEEDING, 0L, Long.MAX_VALUE)
-                21 -> sum(DetailEntity.TYPE_INCOME, 0L, Long.MAX_VALUE)
-                else -> sum(DetailEntity.TYPE_INCOME, 0L, Long.MAX_VALUE) - sum(DetailEntity.TYPE_SPEEDING, 0L, Long.MAX_VALUE)
+                20 -> totals(0L to Long.MAX_VALUE).expense
+                21 -> totals(0L to Long.MAX_VALUE).income
+                else -> totals(0L to Long.MAX_VALUE).balance
             }
             title to value
         }
@@ -791,7 +735,7 @@ class HomeFragment : XxFragment<MainHomeFragmentBinding>() {
         return (monthDays - day + startDay).coerceAtLeast(1)
     }
 
-    private fun render(columns: List<Pair<String, Double>>, details: List<DetailEntity>) {
+    private fun render(columns: List<Pair<String, Double>>, details: List<DetailEntity>, today: HomeTotals) {
         val settings = Settings.get(requireContext())
         val hide = settings.hideAmount
         columnValues = columns.map { it.second }
@@ -800,9 +744,8 @@ class HomeFragment : XxFragment<MainHomeFragmentBinding>() {
             BalanceCard(values, hide, onToggle = {
                 settings.hideAmount = !settings.hideAmount
                 com.oentap.ledger.core.widget.WidgetConfig.hideAmount = settings.hideAmount
-                render(columns, details)
+                render(columns, details, today)
                 refreshBudgetList()
-                renderTodayCard(details)
             }, onOpen = ::openCover, cover = coverKey, darkText = coverTextDark)
         }
 
@@ -813,14 +756,12 @@ class HomeFragment : XxFragment<MainHomeFragmentBinding>() {
         val empty = details.isEmpty()
         listBinding.recentCard.visibility = if (recent.isEmpty()) View.GONE else View.VISIBLE
         listBinding.mainEmptyView.visibility = if (empty) View.VISIBLE else View.GONE
-        // P0-6：明细行地址按 location_show_detail 选 addressDetail / address
-        viewLifecycleOwner.lifecycleScope.launch {
-            applyLocationAddresses()
-        }
+        renderTodayCard(today)
     }
 
-    private suspend fun applyLocationAddresses() {
-        val db = AppDatabase.get(requireContext())
+    private suspend fun locationAddresses(db: AppDatabase, details: List<DetailEntity>): Map<Long, String> {
+        val ids = details.map { it.locationId }.filter { it > 0L }.distinct()
+        if (ids.isEmpty()) return emptyMap()
         // 与记账页同源：地址口径开关只存在 app_config 的 location_show_detail（原版 x9.d.d / c3/e.java:192），
         // 不另设 SharedPreferences 副本，避免两套开关不一致。
         val showDetail = try {
@@ -828,8 +769,8 @@ class HomeFragment : XxFragment<MainHomeFragmentBinding>() {
         } catch (e: Exception) {
             false
         }
-        val map = try {
-            db.locationDao().all().associate { location ->
+        return try {
+            db.locationDao().findByIds(ids).associate { location ->
                 val text = if (showDetail) {
                     location.addressDetail?.takeIf { it.isNotEmpty() } ?: location.address.orEmpty()
                 } else {
@@ -840,7 +781,6 @@ class HomeFragment : XxFragment<MainHomeFragmentBinding>() {
         } catch (e: Exception) {
             emptyMap()
         }
-        adapter.locationAddresses = map
     }
 
     /** 原版：点日历卡 → 日历视图（DetailCalendarActivity）。 */
@@ -849,7 +789,7 @@ class HomeFragment : XxFragment<MainHomeFragmentBinding>() {
     }
 
     /** P1-8：备份引导 / 回收站 / 草稿 / 短信四条提示（原版 showBackupGuideOrPraise + loadRecycleCount 等）。 */
-    private fun refreshHomeTips(details: List<DetailEntity>) {
+    private suspend fun refreshHomeTips(details: List<DetailEntity>) = coroutineScope {
         val ctx = requireContext()
         val prefs = TransferPrefs.get(ctx)
 
@@ -859,10 +799,10 @@ class HomeFragment : XxFragment<MainHomeFragmentBinding>() {
 
         // 切换账本或导入后会重建首页。查询内部可能将取消转成默认值，更新视图前检查生命周期。
         val requestedBook = bookId
-        viewLifecycleOwner.lifecycleScope.launch {
+        launch {
             val db = AppDatabase.get(ctx)
             val recycle = try {
-                db.detailDao().listByBook(requestedBook).count { it.isDelete }
+                db.detailDao().countDeleted(requestedBook)
             } catch (e: Exception) {
                 0
             }
@@ -879,7 +819,7 @@ class HomeFragment : XxFragment<MainHomeFragmentBinding>() {
         }
 
         // 草稿 / 短信未读数
-        viewLifecycleOwner.lifecycleScope.launch {
+        launch {
             val db = AppDatabase.get(ctx)
             val draft = try {
                 db.autoDao().unreadCount()
@@ -920,26 +860,7 @@ class HomeFragment : XxFragment<MainHomeFragmentBinding>() {
         Toast.makeText(requireContext(), message, Toast.LENGTH_SHORT).show()
     }
 
-    override fun onShow() {
-        if (::repository.isInitialized) reload()
-    }
-
-    override fun onResume() {
-        super.onResume()
-        if (!::repository.isInitialized) return
-        val settings = Settings.get(requireContext())
-        // 从账本管理切换账本后，重新读取当前账本并刷新
-        val bookChanged = settings.currentBookId != bookId
-        if (bookChanged) {
-            bookId = settings.currentBookId
-            loadBookName()
-        }
-        // P2-1：首次进入时 initView 已在加载，onResume 不再重复刷新
-        if (bookChanged || initialLoadDone) reload()
-        // 快捷入口配置与首页模块顺序可能刚在设置里改过
-        refreshQuickEntry()
-        applyHomeOrder()
-    }
+    override fun onShow() = reload()
 
     private companion object {
         const val DAY_MS = 24L * 60L * 60L * 1000L

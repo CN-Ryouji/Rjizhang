@@ -35,6 +35,9 @@ import com.oentap.ledger.data.repo.EntryRepository
 import com.oentap.ledger.detail.widget.DetailActionChip
 import com.oentap.ledger.databinding.DetailCreateFragmentBinding
 import com.oentap.ledger.core.base.XxFragment
+import com.oentap.ledger.misc.DetailPhotoActivity
+import com.oentap.ledger.misc.PhotoPickHelper
+import com.oentap.ledger.ui.showLedgerMessage
 import kotlinx.coroutines.launch
 import java.util.Calendar
 
@@ -62,7 +65,18 @@ class DetailCreateFragment : XxFragment<DetailCreateFragmentBinding>() {
     private var tags: List<com.oentap.ledger.data.entity.TagEntity> = emptyList()
     private var shops: List<com.oentap.ledger.data.entity.ShopEntity> = emptyList()
     private var members: List<com.oentap.ledger.data.entity.MemberEntity> = emptyList()
-    private var photoHelper: com.oentap.ledger.misc.PhotoPickHelper? = null
+    private lateinit var photoHelper: PhotoPickHelper
+
+    private val photoLauncher = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) {
+            result.data?.getStringArrayListExtra(DetailPhotoActivity.EXTRA_RESULT)?.let { images ->
+                state.images = images
+                renderPhotoCount()
+            }
+        }
+    }
 
     /** 用户是否手动选过账户/角色：选过之后不再被「自动记忆」覆盖（原版 isSelectXXXFromUser）。 */
     private var accountPickedByUser = false
@@ -145,6 +159,16 @@ class DetailCreateFragment : XxFragment<DetailCreateFragmentBinding>() {
     override fun inflateBinding(inflater: LayoutInflater, container: ViewGroup?): DetailCreateFragmentBinding =
         DetailCreateFragmentBinding.inflate(inflater, container, false)
 
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        photoHelper = PhotoPickHelper.create(this, billPhoto = true, onPicked = { path ->
+            if (!path.isNullOrEmpty()) {
+                state.images = state.images + path
+                renderPhotoCount()
+            }
+        }, onError = { res -> toast(getString(res)) })
+    }
+
     override fun initView(savedInstanceState: Bundle?) {
         mode = arguments?.getInt(ARG_MODE) ?: 0
         amountDefaultColor = binding.tvAmount.currentTextColor
@@ -166,14 +190,26 @@ class DetailCreateFragment : XxFragment<DetailCreateFragmentBinding>() {
         binding.layoutAccountTo.setOnClickListener { showAccountDialog(toAccount = true, fromRow = false) }
         binding.layoutAccountFrom.setOnClickListener { showAccountDialog(toAccount = false, fromRow = true) }
         binding.layoutRemark.setOnClickListener { showRemarkDialog() }
-        photoHelper = com.oentap.ledger.misc.PhotoPickHelper.create(this, onPicked = { path ->
-            if (!path.isNullOrEmpty()) {
-                state.images = state.images + path
-                render()
+        binding.imgCamera.setOnClickListener {
+            if (state.images.isEmpty()) {
+                photoHelper.showDetailPhotoPicker()
+            } else {
+                // 编辑中的图片属于草稿，保存明细时才写入数据库。
+                photoLauncher.launch(DetailPhotoActivity.createIntent(
+                    requireContext(), ArrayList(state.images), index = 0, detailId = 0L, editable = true
+                ))
             }
-        }, onError = { res -> toast(getString(res)) })
-        binding.imgCamera.setOnClickListener { photoHelper?.pickFromGallery() }
-        binding.tvPhoto.setOnClickListener { photoHelper?.takePhoto() }
+        }
+        binding.imgCamera.setOnLongClickListener {
+            if (state.images.isEmpty()) return@setOnLongClickListener false
+            requireContext().showLedgerMessage(
+                getText(R.string.detail_photo_clear_title), getText(R.string.detail_photo_clear_msg)
+            ) {
+                state.images = emptyList()
+                renderPhotoCount()
+            }
+            true
+        }
 
         setupChips()
         loadData()
@@ -600,8 +636,17 @@ class DetailCreateFragment : XxFragment<DetailCreateFragmentBinding>() {
         renderInstallmentChip()
         renderLocation()
         updateChipVisibility()
-        binding.tvPhoto.text = if (state.images.isEmpty()) "图片" else state.images.size.toString() + " 张图片"
+        renderPhotoCount()
         binding.tvRemark.text = state.remark.ifEmpty { getString(R.string.new_detail_remark) }
+    }
+
+    private fun renderPhotoCount() {
+        val count = state.images.size
+        binding.tvPhoto.visibility = if (count > 0) View.VISIBLE else View.GONE
+        binding.tvPhoto.text = count.toString()
+        binding.imgCamera.contentDescription = if (count > 0) {
+            getString(R.string.detail_view_photos, count)
+        } else getString(R.string.detail_add_photo)
     }
 
     private var chipDate: DetailActionChip? = null

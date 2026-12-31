@@ -7,6 +7,23 @@ import androidx.room.Update
 import com.oentap.ledger.data.entity.DetailEntity
 import kotlinx.coroutines.flow.Flow
 
+data class HomeTotals(val count: Int, val expense: Double, val income: Double) {
+    val balance: Double get() = income - expense
+}
+
+data class BalanceEntry(
+    val detailType: Int,
+    val accountId: Long,
+    val account2Id: Long,
+    val amount: Double,
+    val accountAmount: Double,
+    val accountAmount2: Double
+)
+
+// 与 DetailVisibility 一致。先按可见性过滤再截取最近明细，避免隐藏的系统记录挤掉正常账单。
+private const val HOME_FILTER = "bookId = :bookId AND isDelete = 0 AND isPre = 0 " +
+    "AND (detailType != 4 OR (:hideSystemType = 0 AND itemTypeName = '余额变更')) "
+
 @Dao
 interface DetailDao {
 
@@ -27,6 +44,37 @@ interface DetailDao {
 
     @Query("SELECT * FROM detail WHERE bookId = :bookId AND isDelete = 0 AND time >= :start AND time < :end ORDER BY time DESC, id DESC")
     suspend fun listRange(bookId: Long, start: Long, end: Long): List<DetailEntity>
+
+    @Query("SELECT * FROM detail WHERE " + HOME_FILTER +
+        "AND time >= 0 AND time < 9223372036854775807 ORDER BY time DESC, id DESC LIMIT 6")
+    suspend fun recentForHome(bookId: Long, hideSystemType: Boolean): List<DetailEntity>
+
+    @Query("SELECT COUNT(*) AS count, " +
+        "TOTAL(CASE WHEN detailType = 0 THEN amount - refundAmount ELSE 0 END) AS expense, " +
+        "TOTAL(CASE WHEN detailType = 1 THEN amount - refundAmount ELSE 0 END) AS income " +
+        "FROM detail WHERE " + HOME_FILTER +
+        "AND isNotInclude = 0 AND bx = 0 AND time >= :start AND time < :end")
+    suspend fun homeTotals(bookId: Long, hideSystemType: Boolean, start: Long, end: Long): HomeTotals
+
+    @Query("SELECT COUNT(*) FROM detail WHERE bookId = :bookId AND isDelete = 1")
+    suspend fun countDeleted(bookId: Long): Int
+
+    // 账户余额跨账本汇总。只读计算需要的列，避免为每一笔反序列化标签、成员和图片。
+    @Query("SELECT detailType, accountId, account2Id, amount, accountAmount, accountAmount2 " +
+        "FROM detail WHERE bookId = :bookId AND isDelete = 0 AND isPre = 0 " +
+        "AND time >= 0 AND time < 9223372036854775807 ORDER BY time DESC, id DESC")
+    suspend fun balanceEntries(bookId: Long): List<BalanceEntry>
+
+    // 待报销、信用卡账期和年费需要原始明细，包括关联退款的原单。
+    @Query("""
+        WITH credit AS (SELECT id FROM account WHERE type = :creditType AND isDelete = 0)
+        SELECT * FROM detail WHERE bookId = :bookId AND isDelete = 0
+        AND time >= 0 AND time < 9223372036854775807 AND (
+            (detailType = 0 AND bx = 1 AND isPre = 0)
+            OR accountId IN (SELECT id FROM credit) OR account2Id IN (SELECT id FROM credit)
+        ) ORDER BY time DESC, id DESC
+    """)
+    suspend fun accountExtras(bookId: Long, creditType: Int?): List<DetailEntity>
 
     /** 跨账本区间查询（报表「全部账本 / 合并统计」用，原版 h3.b.a(query, long[] books)）。 */
     @Query("SELECT * FROM detail WHERE bookId IN (:bookIds) AND isDelete = 0 AND time >= :start AND time < :end ORDER BY time DESC, id DESC")
