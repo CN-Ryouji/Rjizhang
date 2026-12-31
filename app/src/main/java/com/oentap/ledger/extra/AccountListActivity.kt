@@ -70,7 +70,8 @@ class AccountListActivity : ManageActivity() {
         typeNames = ExtraAccountTypes.names(this, db)
         // 分组顺序与原版一致：取 app_config 的 GROUP_ORDER（原版 AccountGroupEntity.order），首页同样口径
         groupOrder = ExtraAccountTypes.loadGroupOrder(db)
-        val accounts = store.accounts()
+        val bookId = Settings.get(this).currentBookId.takeIf { it > 0L } ?: store.bookId()
+        val accounts = store.accountsForBook(bookId)
         val listed = if (onlyHidden) accounts.filter { it.isHide } else accounts
         rows = store.sortRows(store.rows(listed, store.details()), store.sortMode())
         render()

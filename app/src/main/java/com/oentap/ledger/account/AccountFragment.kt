@@ -241,11 +241,13 @@ class AccountFragment : XxFragment<AccountFragmentBinding>() {
 
     private suspend fun reload() {
         val settings = Settings.get(requireContext())
-        val book = repository.book(settings.currentBookId)
+        val bookId = settings.currentBookId.takeIf { it > 0L } ?: repository.bookId()
+        val book = repository.book(bookId)
         bookIcon = book?.icon
         // 原版 AccountFragment.updateCover()：useCount == 1 时封面文字切深色
         bookTextDark = book?.useCount == 1L
-        val accounts = repository.accounts()
+        val allAccounts = repository.accounts()
+        val accounts = allAccounts.filter { it.belongsToBook(bookId) }
         val details = repository.allDetails()
         // 原版 utils.b.f 以当前账本本位币判断是否追加币种代号（currency.c.i）。
         currencyTable = ExtraCurrencyTable.of(database, book?.currency ?: 0)
@@ -266,16 +268,16 @@ class AccountFragment : XxFragment<AccountFragmentBinding>() {
         if (rows.any { AccountTypes.isCredit(it.account.type) }) {
             // 原版 i() 累加成员 balanceCurrency（含未入账分期扣减），这里先把分期算出来。
             val installments = HashMap<Long, Double>()
-            rows.forEach { row ->
-                if (!AccountTypes.isCredit(row.account.type)) return@forEach
-                installments[row.account.id] = AccountCredit.installmentRemaining(
-                    row.account,
-                    database.cycleDao().listByAccount(row.account.id)
+            allAccounts.forEach { account ->
+                if (!AccountTypes.isCredit(account.type)) return@forEach
+                installments[account.id] = AccountCredit.installmentRemaining(
+                    account,
+                    database.cycleDao().listByAccount(account.id)
                 )
             }
             rows.forEach { row ->
                 if (!AccountTypes.isCredit(row.account.type)) return@forEach
-                val maxLimit = AccountCredit.maxLimit(row.account, accounts) { member ->
+                val maxLimit = AccountCredit.maxLimit(row.account, allAccounts) { member ->
                     val raw = rows.firstOrNull { it.account.id == member.id }?.balance
                         ?: AccountRepository.balanceOf(member.id, details)
                     raw - (installments[member.id] ?: 0.0)
@@ -302,10 +304,11 @@ class AccountFragment : XxFragment<AccountFragmentBinding>() {
      * 净资产汇总，并顺带算「待报销」。
      *
      * 原版（AccountFragment + c3/q.k）：
-     * - 卡片金额/笔数 = **全部账户**的待报销（detailType=支出、bx=待报销、未删除、非预记账）；
+     * - 卡片金额/笔数 = **当前账本全部账户**的待报销（detailType=支出、bx=待报销、未删除、非预记账）；
      * - 净资产只在「计入净资产」的账户上叠加，且受「待报销计入净资产」开关控制。
      */
     private fun buildSummary(rows: List<AccountRow>, details: List<DetailEntity>): AccountSummary {
+        val accountIds = rows.mapTo(HashSet()) { it.account.id }
         val netAssetAccounts = rows.filter { it.account.isRecordNetAssets }.map { it.account.id }.toSet()
         var total = 0.0
         var debt = 0.0
@@ -318,7 +321,8 @@ class AccountFragment : XxFragment<AccountFragmentBinding>() {
         }
 
         val bxPending = details.filter {
-            it.detailType == DetailEntity.TYPE_SPEEDING &&
+            it.accountId in accountIds &&
+                it.detailType == DetailEntity.TYPE_SPEEDING &&
                 it.bx == DetailEntity.BX_WAIT &&
                 !it.isDelete && !it.isPre
         }

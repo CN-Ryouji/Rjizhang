@@ -9,6 +9,15 @@ import java.math.RoundingMode
 import java.util.Calendar
 
 /**
+ * 账户是否适用于指定账本。
+ *
+ * 小星备份的 AccountEntity.books 记录账户所属账本；OneTap 早期默认账户没有
+ * 回填该字段，空列表继续按「全部账本通用」兼容。
+ */
+internal fun AccountEntity.belongsToBook(bookId: Long): Boolean =
+    books.isEmpty() || bookId in books
+
+/**
  * 账户数据读写。
  *
  * 余额是派生值：由该账户的全部明细汇总得到（收入加、支出减、转账/借贷按转出与转入、
@@ -26,6 +35,10 @@ class AccountRepository(private val db: AppDatabase) {
         db.accountDao().all()
             .filter { !it.isDelete }
             .sortedWith(compareBy({ sortKey(it) }, { it.id }))
+
+    /** 指定账本可用的未删除账户（books 为空视为全部账本通用）。 */
+    suspend fun accountsForBook(bookId: Long): List<AccountEntity> =
+        accounts().filter { it.belongsToBook(bookId) }
 
     suspend fun account(id: Long): AccountEntity? = db.accountDao().find(id)
 

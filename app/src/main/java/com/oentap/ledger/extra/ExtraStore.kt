@@ -24,6 +24,9 @@ class ExtraAccountStore(private val db: AppDatabase) {
     /** 全部未删除账户（按 order）。 */
     suspend fun accounts(): List<AccountEntity> = repository.accounts()
 
+    /** 指定账本可用的未删除账户。 */
+    suspend fun accountsForBook(bookId: Long): List<AccountEntity> = repository.accountsForBook(bookId)
+
     /** 全部账本的明细。 */
     suspend fun details(): List<DetailEntity> = repository.allDetails()
 

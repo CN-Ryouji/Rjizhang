@@ -127,7 +127,8 @@ class AccountChartActivity : GlassPage() {
     private suspend fun loadReport(): AccountReport {
         val store = ExtraAccountStore(database)
         val typeNames = ExtraAccountTypes.names(this, database)
-        val accounts = store.accounts().filter { it.isRecordNetAssets }
+        val bookId = Settings.get(this).currentBookId.takeIf { it > 0L } ?: store.bookId()
+        val accounts = store.accountsForBook(bookId).filter { it.isRecordNetAssets }
         val netIds = accounts.mapTo(HashSet()) { it.id }
         val details = store.details().filter {
             !it.isDelete && !it.isPre && (it.accountId in netIds || it.account2Id in netIds)
