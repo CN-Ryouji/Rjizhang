@@ -2,9 +2,13 @@
 
 R记账是一款 Android 记账应用。你可以用不同账本分开记录日常开销、家庭收支和旅行费用，也可以从账户查看每笔资金的来去。
 
-[下载最新 APK](https://github.com/Eddyxyc/OenTap/releases/latest) · [查看版本记录](https://github.com/Eddyxyc/OenTap/releases)
+[上游发布页：下载最新 APK](https://github.com/Eddyxyc/OenTap/releases/latest) · [上游发布页：查看版本记录](https://github.com/Eddyxyc/OenTap/releases)
 
-支持 Android 7.0 及以上版本。在最新发布页的 **Assets** 下选择扩展名为 `.apk` 的文件。已安装的用户可在「设置 → 关于R记账 → 检查更新」查看新版本。
+支持 Android 7.0 及以上版本。在上游发布页的 **Assets** 下选择扩展名为 `.apk` 的文件。已安装的用户可在「设置 → 关于R记账 → 检查更新」查看新版本。
+
+## 更新记录
+
+- R记账 1.0.0：应用更名为 R记账，版本号改为 1.0.0；界面、关于页、通知与帮助文档统一使用新名称，保留原有包名、备份格式与旧备份路径以兼容历史数据。
 
 <p align="center">
   <a href="docs/screenshots/home.png"><img src="docs/screenshots/home.png" alt="首页的本月结余、最近明细和预算" width="32%"></a>
