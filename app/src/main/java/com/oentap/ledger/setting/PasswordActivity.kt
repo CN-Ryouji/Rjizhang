@@ -36,7 +36,7 @@ class PasswordActivity : XxSettingActivity() {
         binding.tvInfo.text = if (mode == MODE_VERIFY) {
             "请输入 6 位数字密码"
         } else {
-            "请输入 6 位数字密码，用于解锁一点记"
+            "请输入 6 位数字密码，用于解锁R记账"
         }
         binding.edt.hint = "请输入 6 位数字密码"
         binding.edt.inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
@@ -80,7 +80,7 @@ class PasswordActivity : XxSettingActivity() {
         if (first != input) {
             firstInput = null
             binding.edt.text?.clear()
-            binding.tvInfo.text = "请输入 6 位数字密码，用于解锁一点记"
+            binding.tvInfo.text = "请输入 6 位数字密码，用于解锁R记账"
             SettingNav.toast(this, "两次输入的密码不一致")
             return
         }

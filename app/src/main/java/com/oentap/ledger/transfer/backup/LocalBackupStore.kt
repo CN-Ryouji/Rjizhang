@@ -19,7 +19,7 @@ import java.util.Locale
  *    备份放在同一处（原版默认是 `Documents/一点记/数据备份/{主动备份,自动备份}`）。
  * 2. **默认位置**：`getExternalFilesDir("数据备份")`，不需要任何权限，但卸载即被系统删除。
  *
- * 文件名：`OenTap_应用版本_本机名称_备份时间.oentapbak`，
+ * 文件名：`R记账_应用版本_本机名称_备份时间.oentapbak`，
  * 0.0.38 起容器是 ZIP（数据 JSON + 图片目录），旧 `.json` 仍可恢复，原版 .lch 通过独立的导入页追加。
  */
 object LocalBackupStore {
@@ -182,7 +182,7 @@ object LocalBackupStore {
         val prefs = TransferPrefs.get(context)
         val version = com.oentap.ledger.BuildConfig.VERSION_NAME
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.ROOT).format(Date(time))
-        return TransferPrefs.sanitize("OenTap_${version}_${prefs.deviceName}_$stamp") + EXT
+        return TransferPrefs.sanitize("R记账_${version}_${prefs.deviceName}_$stamp") + EXT
     }
 
     fun list(context: Context): List<File> {

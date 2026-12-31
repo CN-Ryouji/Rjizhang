@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>URL Scheme · 一点记使用手册</title>
+<title>URL Scheme · R记账使用手册</title>
 <link rel="stylesheet" href="styles/website.css">
 
 </head>
@@ -12,7 +12,7 @@
 <nav><a href="index.html">手册目录</a></nav>
 <main>
 <h1>URL Scheme</h1>
-<p>一点记的 Android 包名是 <code>com.oentap.ledger</code>，链接前缀为 <code>oentap://</code>。通过 Android 的 ACTION_VIEW 打开链接时，可指定这个包名。请对参数值进行 UTF-8 百分号编码。</p>
+<p>R记账的 Android 包名是 <code>com.oentap.ledger</code>，链接前缀为 <code>oentap://</code>。通过 Android 的 ACTION_VIEW 打开链接时，可指定这个包名。请对参数值进行 UTF-8 百分号编码。</p>
 <p>功能入口：主页侧边栏 - 设置 - 扩展功能</p>
 <p>在调用接口前，请先在【扩展功能】中开启 URL Scheme 选项。</p>
 <h2>接口参数</h2>
@@ -123,8 +123,8 @@
 </tbody>
 </table>
 <h3>2 唤起自动记账弹窗</h3>
-<p>通过该接口可实现直接唤起一点记的自动记账弹窗，在弹窗中选择类别、账户等信息后即可保存明细。</p>
-<p>可传入商家、渠道和账户，由一点记匹配分类。请在确认面板核对金额和分类后保存。</p>
+<p>通过该接口可实现直接唤起R记账的自动记账弹窗，在弹窗中选择类别、账户等信息后即可保存明细。</p>
+<p>可传入商家、渠道和账户，由R记账匹配分类。请在确认面板核对金额和分类后保存。</p>
 <p><strong>调用该接口时，自动记账服务需处于运行中状态。</strong></p>
 <h6>接口</h6>
 <pre><code>oentap://api/dialog?参数…

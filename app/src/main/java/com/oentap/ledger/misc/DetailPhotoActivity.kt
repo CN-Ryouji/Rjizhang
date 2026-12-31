@@ -229,7 +229,7 @@ class DetailPhotoActivity : GlassViewActivity() {
         }
     }
 
-    /** 把图片文件写进系统相册（Pictures/一点记），返回相册里的 uri。 */
+    /** 把图片文件写进系统相册（Pictures/R记账），返回相册里的 uri。 */
     private fun saveToGallery(file: java.io.File): android.net.Uri? {
         val resolver = contentResolver
         val values = android.content.ContentValues().apply {

@@ -171,7 +171,7 @@ class BackupManager(private val context: Context) {
             null
         } ?: throw IllegalStateException("不是有效的备份文件")
         if (snapshot.format != BackupSnapshot.FORMAT && snapshot.format != BackupSnapshot.PREVIOUS_FORMAT) {
-            throw IllegalStateException("不是一点记的备份文件")
+            throw IllegalStateException("不是R记账的备份文件")
         }
         if (snapshot.version > BackupSnapshot.VERSION) {
             throw IllegalStateException("备份文件版本高于当前应用版本，无法恢复")

@@ -72,7 +72,7 @@ open class CommonWebViewActivity : XxActivity(), CommonWebView.WebViewListener {
     /** 子类处理自己的菜单项；返回 true 表示已消费。 */
     protected open fun onExtraMenuItem(item: MenuItem): Boolean = false
 
-    /** 标题清洗（原版 HelpActivity 去掉「 · 一点记」后缀）。 */
+    /** 标题清洗（原版 HelpActivity 去掉「 · R记账」后缀）。 */
     protected open fun displayTitle(raw: String): String = raw
 
     /** 「用系统浏览器打开」时用的地址，子类可改写。 */

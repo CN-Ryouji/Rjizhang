@@ -27,7 +27,7 @@ import java.util.Locale
  * 账单导出：取数据 -> 写文件 -> 返回可分享结果。
  *
  * 保存位置：
- * - Android 10+ 通过 MediaStore 写入公共 `Documents/一点记/账单导出/`（无需存储权限，文件管理器可见）；
+ * - Android 10+ 通过 MediaStore 写入公共 `Documents/R记账/账单导出/`（无需存储权限，文件管理器可见）；
  * - Android 9 及以下在授予写权限时直接写入同一公共目录；
  * - 若公共目录写入失败或未授权，降级到应用专属外部目录 `Android/data/com.oentap.ledger/files/账单导出/`。
  * CSV 为本工程新增的轻量格式；xls 与原版一致。
@@ -36,9 +36,9 @@ object Exporter {
 
     /** 导出目录名。 */
     const val DIR_NAME = "账单导出"
-    private const val PUBLIC_FOLDER = "一点记"
+    private const val PUBLIC_FOLDER = "R记账"
 
-    private const val APP_NAME = "一点记"
+    private const val APP_NAME = "R记账"
 
     private val publicRelativePath: String
         get() = Environment.DIRECTORY_DOCUMENTS + "/" + PUBLIC_FOLDER + "/" + DIR_NAME
@@ -136,7 +136,7 @@ object Exporter {
         }
     }
 
-    /** Android 10+：通过 MediaStore 写入公共 Documents/一点记/账单导出/，无需存储权限。 */
+    /** Android 10+：通过 MediaStore 写入公共 Documents/R记账/账单导出/，无需存储权限。 */
     private fun publishToMediaStore(context: Context, tempFiles: List<File>): List<ExportedFile>? {
         val resolver = context.contentResolver
         val collection = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)

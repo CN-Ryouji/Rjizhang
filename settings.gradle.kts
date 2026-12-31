@@ -15,6 +15,6 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "OenTap"
+rootProject.name = "R记账"
 include(":app")
 

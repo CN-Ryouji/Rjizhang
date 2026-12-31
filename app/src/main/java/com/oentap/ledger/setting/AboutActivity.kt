@@ -44,11 +44,11 @@ class AboutActivity : GlassPage() {
         var checking by remember { mutableStateOf(false) }
         val scope = rememberCoroutineScope()
         val group = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-        Page("关于一点记") {
+        Page("关于R记账") {
             item {
                 Column(Modifier.fillMaxWidth().padding(vertical = 30.dp),
                     horizontalAlignment = Alignment.CenterHorizontally) {
-                    Image(painterResource(R.drawable.oentap_logo), "一点记",
+                    Image(painterResource(R.drawable.oentap_logo), "R记账",
                         Modifier.size(82.dp).combinedClickable(
                             onLongClick = ::copyVersion,
                             onClick = {
@@ -60,7 +60,7 @@ class AboutActivity : GlassPage() {
                                 }
                             }
                         ))
-                    Text("一点记 · OenTap", Modifier.padding(top = 16.dp),
+                    Text("R记账", Modifier.padding(top = 16.dp),
                         fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
                     Text("版本 " + BuildConfig.VERSION_NAME + " (" + BuildConfig.VERSION_CODE + ")",
                         Modifier.padding(top = 6.dp), color = colors.onSurfaceVariantSummary, fontSize = 15.sp)

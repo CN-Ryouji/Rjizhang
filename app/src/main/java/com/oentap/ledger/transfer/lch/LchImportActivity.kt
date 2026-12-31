@@ -386,7 +386,7 @@ class LchImportActivity : GlassPage() {
         return when {
             !scan.readable -> "无法读取所选内容，请重新选择。"
             scan.matched.isEmpty() -> "未找到匹配图片（0/$total）。"
-            scan.missing.isEmpty() -> "已匹配全部 $total 张图片，确认导入时会复制到一点记。"
+            scan.missing.isEmpty() -> "已匹配全部 $total 张图片，确认导入时会复制到R记账。"
             else -> "已匹配 ${scan.matched.size}/$total 张，缺少 ${scan.missing.size} 张。"
         }
     }

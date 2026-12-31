@@ -18,7 +18,7 @@ class LedgerHelpActivity : GlassPage() {
         val group = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp)
         Page("使用帮助") {
             item {
-                SmallTitle("一点记 · OenTap")
+                SmallTitle("R记账")
                 Card(group) {
                     ArrowPreference(title = "记一笔",
                         summary = "点首页的加号，选择收支类型和分类，输入金额后保存。点左上角账本名可切换账本。",
@@ -40,7 +40,7 @@ class LedgerHelpActivity : GlassPage() {
                 SmallTitle("数据管理")
                 Card(group) {
                     ArrowPreference(title = "备份与恢复",
-                        summary = "点「立即备份」保存一点记数据。换机前将备份复制到新设备，或在两台设备上设置同一云盘。",
+                        summary = "点「立即备份」保存R记账数据。换机前将备份复制到新设备，或在两台设备上设置同一云盘。",
                         onClick = { TransferEntry.openBackup(this@LedgerHelpActivity) })
                     ArrowPreference(title = "使用手册",
                         summary = "搜索自动记账、银行卡、日历和备份等功能的使用方法。",

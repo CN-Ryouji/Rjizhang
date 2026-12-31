@@ -182,7 +182,7 @@ class AutoSettingActivity : GlassPage() {
                 ArrowPreference(title = getString(R.string.auto_config_label), summary = "至少选择一个要识别的应用",
                     onClick = { AutoConfigActivity.start(this@AutoSettingActivity) })
             }
-            PermissionRow("无障碍服务", "开启「一点记-自动记账」以识别账单页面", permissions.accessibility,
+            PermissionRow("无障碍服务", "开启「R记账-自动记账」以识别账单页面", permissions.accessibility,
                 ::openAccessibility)
         }
         if (setup) SmallTitle("可选权限")
@@ -245,7 +245,7 @@ class AutoSettingActivity : GlassPage() {
     }
 
     private fun openNotificationAccess() {
-        if (!permissions.notificationAccess) AutoStarter.toast(this, "请开启「一点记」的通知使用权")
+        if (!permissions.notificationAccess) AutoStarter.toast(this, "请开启「R记账」的通知使用权")
         AutoStarter.openNotificationListenerSettings(this)
     }
 

@@ -136,7 +136,7 @@ class BackupActivity : XxSettingActivity() {
         binding.layoutAccountEmpty.visibility = if (configured) View.GONE else View.VISIBLE
         if (configured) {
             binding.tvAccount.text = config.username
-            // 所有 WebDAV 账号统一使用一点记云同步图标。
+            // 所有 WebDAV 账号统一使用R记账云同步图标。
             val iconRes = R.drawable.ot_cloud
             val icon = androidx.core.content.ContextCompat.getDrawable(this, iconRes)
             icon?.setBounds(0, 0, icon.minimumWidth, icon.minimumHeight)

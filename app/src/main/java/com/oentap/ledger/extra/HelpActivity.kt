@@ -66,7 +66,7 @@ class HelpActivity : CommonWebViewActivity() {
 
     companion object {
         private const val TITLE_SUFFIX = " · "
-        /** 从侧栏和关于页打开一点记的使用帮助。 */
+        /** 从侧栏和关于页打开R记账的使用帮助。 */
         fun start(context: Context) {
             val intent = Intent(context, LedgerHelpActivity::class.java)
             if (context !is android.app.Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

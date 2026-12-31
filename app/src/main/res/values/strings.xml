@@ -298,7 +298,7 @@
     <string name="alipay_standard_sdk_loading_go_auth">Go to Alipay for authorization</string>
     <string name="alipay_standard_sdk_loading_go_pay">Go to Alipay for payment</string>
     <string name="androidx_startup">androidx.startup</string>
-    <string name="app_name">一点记</string>
+    <string name="app_name">R记账</string>
     <string name="appbar_scrolling_view_behavior">com.google.android.material.appbar.AppBarLayout$ScrollingViewBehavior</string>
     <string name="auto_account_book_setting">默认账本</string>
     <string name="auto_account_default">默认账户</string>
@@ -320,7 +320,7 @@
     <string name="auto_channel_tag_tip_title">交易渠道标签</string>
     <string name="auto_config_ali">支付宝</string>
     <string name="auto_config_change_ok">立即重启</string>
-    <string name="auto_config_change_tip">应用配置发生变更，需重启无障碍服务后生效：请在【无障碍】-【已下载的应用/服务】-【一点记-自动记账】中重新开启辅助功能。</string>
+    <string name="auto_config_change_tip">应用配置发生变更，需重启无障碍服务后生效：请在【无障碍】-【已下载的应用/服务】-【R记账-自动记账】中重新开启辅助功能。</string>
     <string name="auto_config_change_title">重启服务</string>
     <string name="auto_config_dss">抖省省</string>
     <string name="auto_config_dy">抖音</string>
@@ -396,7 +396,7 @@
     <string name="auto_no_vip">您的自动记账免费试用次数已用完，请激活产品后继续使用</string>
     <string name="auto_no_vip_sms">您的自动记账(短信识别)免费试用次数已经用完咯~ 请激活产品后继续使用</string>
     <string name="auto_no_vip_sms_limit">您的激活密钥已过期，暂停使用短信识别</string>
-    <string name="auto_no_vip_title">一点记待激活</string>
+    <string name="auto_no_vip_title">R记账待激活</string>
     <string name="auto_notify_action">点击通知操作</string>
     <string name="auto_notify_action1">点击通知打开应用，点击左侧图标暂停/启动服务</string>
     <string name="auto_notify_action2">点击通知暂停/启动服务，点击左侧图标打开应用</string>
@@ -420,20 +420,20 @@
     <string name="auto_open_app_tip_btn">确定，不再提示</string>
     <string name="auto_open_app_tip_msg">"即将关闭弹窗并打开应用进行该操作，之后可以在应用内继续保存账单。
 
-注意：如果您在点击确定后没有弹出应用界面，请在一点记的权限管理中开启【允许后台弹出界面】权限。"</string>
+注意：如果您在点击确定后没有弹出应用界面，请在R记账的权限管理中开启【允许后台弹出界面】权限。"</string>
     <string name="auto_open_app_tip_title">进入应用</string>
     <string name="auto_open_tips">需授予应用悬浮窗权限，并开启无障碍功能</string>
     <string name="auto_other_setting">其他</string>
     <string name="auto_parse">记账设置</string>
-    <string name="auto_permission_auto">亲爱的用户，自动记账功能依赖系统的无障碍服务，需要您在【无障碍】-【已下载的应用/服务】-【一点记-自动记账】中开启辅助功能。</string>
+    <string name="auto_permission_auto">亲爱的用户，自动记账功能依赖系统的无障碍服务，需要您在【无障碍】-【已下载的应用/服务】-【R记账-自动记账】中开启辅助功能。</string>
     <string name="auto_permission_auto_go">去开启</string>
-    <string name="auto_permission_auto_harmony">亲爱的用户，自动记账功能依赖系统的无障碍服务，需要您在【无障碍】-【已安装的服务】-【一点记-自动记账】中开启辅助功能。</string>
-    <string name="auto_permission_overlay">亲爱的用户，由于要在其他应用上方弹出自动记账面板，需要您授予一点记悬浮窗权限。</string>
+    <string name="auto_permission_auto_harmony">亲爱的用户，自动记账功能依赖系统的无障碍服务，需要您在【无障碍】-【已安装的服务】-【R记账-自动记账】中开启辅助功能。</string>
+    <string name="auto_permission_overlay">亲爱的用户，由于要在其他应用上方弹出自动记账面板，需要您授予R记账悬浮窗权限。</string>
     <string name="auto_permission_overlay_go">去授权</string>
     <string name="auto_remark_setting">默认备注</string>
     <string name="auto_remark_tip">提示：若您遇到输入法无法显示的问题，请尝试在输入法设置中关闭【隐私输入】模式。此模式无法在悬浮窗中输入内容。</string>
     <string name="auto_remove_recent">隐藏后台</string>
-    <string name="auto_remove_recent_sub">在系统最近任务中隐藏一点记</string>
+    <string name="auto_remove_recent_sub">在系统最近任务中隐藏R记账</string>
     <string name="auto_secret_order_verify_failure">密钥校验失败，请尝试重新开启自动记账开关</string>
     <string name="auto_service_des">"自动记账为本地服务，不涉及任何网络交互，您可以放心开启！ 
 
@@ -443,10 +443,10 @@
 
 2. 若当前界面提示「此服务运行异常」，请重新关闭再开启一次无障碍开关，可以多试几次。 
 
-3. 当前界面上除了无障碍开关，可能还存在「无障碍快捷方式」选项，开启快捷方式后屏幕边缘会始终显示一个一点记图标。您可以不用开启快捷方式，或者将快捷方式修改为「按住音量键」（后续可通过长按音量上下键快捷启动/关闭自动记账服务） 
+3. 当前界面上除了无障碍开关，可能还存在「无障碍快捷方式」选项，开启快捷方式后屏幕边缘会始终显示一个R记账图标。您可以不用开启快捷方式，或者将快捷方式修改为「按住音量键」（后续可通过长按音量上下键快捷启动/关闭自动记账服务）
 
 4. 为保障服务稳定运行，请参考自动记账主页上的「权限设置教程」把后台权限设置好。首次使用建议先查看「使用手册」，帮助您快速上手。"</string>
-    <string name="auto_service_name">一点记-自动记账</string>
+    <string name="auto_service_name">R记账-自动记账</string>
     <string name="auto_shop_setting">默认商家</string>
     <string name="auto_show_repeat">重复账单显示编辑弹窗</string>
     <string name="auto_show_repeat_sub">关闭后，对于已添加的账单将只显示提示，不显示弹窗</string>
@@ -454,7 +454,7 @@
     <string name="auto_sms_clip_sub">进入应用时自动识别已复制的短信，该功能无需授予短信权限</string>
     <string name="auto_switch_setting">启动应用时检查服务状态</string>
     <string name="auto_switch_setting_sub">如果无障碍服务被关闭会显示弹窗提醒</string>
-    <string name="auto_switch_setting_toast">"亲爱的用户，一点记的无障碍开关已被关闭，是否立即重新开启？
+    <string name="auto_switch_setting_toast">"亲爱的用户，R记账的无障碍开关已被关闭，是否立即重新开启？
 
 温馨提示：建议参考「保活设置」中的方法，可以有效避免后台被系统清理哦！"</string>
     <string name="auto_switch_setting_toast_title">自动记账已关闭</string>
@@ -511,7 +511,7 @@
     <string name="backup_aliyunpan_reset">阿里云盘授权已过期，请您重新授权</string>
     <string name="backup_dialog_title">备份与恢复</string>
     <string name="backup_jgy_register"><u>注册坚果云</u></string>
-    <string name="backup_local_path">"本地备份的路径固定为：
+<string name="backup_local_path">"本地备份的路径固定为：
 Documents/一点记/数据备份
 
 备份数据时，导出的备份文件会存放在此路径下。恢复数据时，会显示此路径下的备份文件以供选择。
@@ -1023,7 +1023,7 @@ Documents/一点记/数据备份
     <string name="cycle_tip_no_detail">请添加账单明细</string>
     <string name="cycle_tip_start">首笔入账日期无效，请重新选择</string>
     <string name="cycle_title">周期记账</string>
-    <string name="data_no_init">数据尚未初始化，请先启动一点记</string>
+    <string name="data_no_init">数据尚未初始化，请先启动R记账</string>
     <string name="date_picker_custom">自定义</string>
     <string name="date_picker_date_1">今天</string>
     <string name="date_picker_date_180">近半年</string>
@@ -1340,7 +1340,7 @@ Documents/一点记/数据备份
     <string name="getting">请稍等</string>
     <string name="go_setting">去设置</string>
     <string name="guide_privacy">《隐私政策》</string>
-    <string name="guide_privacy_msg" formatted="false">尊敬的用户您好，一点记根据最新的法律法规及监管政策要求，向您推送本提示。请您在使用本产品前仔细阅读%s和%s，了解应用权限的申请用途和个人信息的使用说明。如您同意，请点击“同意”开始接受我们的服务。</string>
+    <string name="guide_privacy_msg" formatted="false">尊敬的用户您好，R记账根据最新的法律法规及监管政策要求，向您推送本提示。请您在使用本产品前仔细阅读%s和%s，了解应用权限的申请用途和个人信息的使用说明。如您同意，请点击“同意”开始接受我们的服务。</string>
     <string name="guide_privacy_title">用户协议与隐私政策</string>
     <string name="guide_user">《用户协议》</string>
     <string name="home_backup_exporting">正在备份数据，请稍后查看</string>
@@ -1396,7 +1396,7 @@ Documents/一点记/数据备份
     <string name="home_voice_limit">您今日的识别额度（%d次）已用完，请先改用其他方式记账，明日再试</string>
     <string name="home_voice_not_auth">语音识别请求失败，请稍后再试</string>
     <string name="home_voice_permission_success">授权成功，请重新长按开始语音记账</string>
-    <string name="home_voice_permission_tip">亲爱的用户，一点记需要解析您的语音内容来完成语音记账，请您授予应用录音权限。</string>
+    <string name="home_voice_permission_tip">亲爱的用户，R记账需要解析您的语音内容来完成语音记账，请您授予应用录音权限。</string>
     <string name="home_voice_permission_title">语音记账授权提示</string>
     <string name="home_voice_recording">正在倾听</string>
     <string name="home_voice_start_error">语音识别启动失败</string>
@@ -1409,10 +1409,10 @@ Documents/一点记/数据备份
     <string name="import_account_create_count">共 %1$d 个账户，待创建 %2$d 个</string>
     <string name="import_borrow_target">%s（借贷对象）</string>
     <string name="import_alipay">支付宝账单</string>
-    <string name="import_bill_tip_alipay">账单获取：支付宝 - 我的 - 账单 - 右上角“…” - 开具交易流水证明 - 用于个人对账（开启“展示交易对手信息”和“展示商品说明信息”）。建议将账单压缩包下载至手机解压，解压后可直接长按文件 - 发送 - 导入到一点记。</string>
+    <string name="import_bill_tip_alipay">账单获取：支付宝 - 我的 - 账单 - 右上角“…” - 开具交易流水证明 - 用于个人对账（开启“展示交易对手信息”和“展示商品说明信息”）。建议将账单压缩包下载至手机解压，解压后可直接长按文件 - 发送 - 导入到R记账。</string>
     <string name="import_bill_tip_custom">点击获取后分享至电脑，请根据模板文件内的要求将数据填入模板（不要新建文件），再传回手机进行导入。</string>
     <string name="import_bill_tip_other">导入其他记账产品账单，如遇问题请点击标题栏问号按钮查看帮助文档。</string>
-    <string name="import_bill_tip_wx">账单获取：微信 - 我 - 服务 - 钱包 - 账单 - 右上角“…” - 下载账单 - 用于个人对账。接收方式选择微信，下载后直接长按文件 - 发送 - 导入到一点记。</string>
+    <string name="import_bill_tip_wx">账单获取：微信 - 我 - 服务 - 钱包 - 账单 - 右上角“…” - 下载账单 - 用于个人对账。接收方式选择微信，下载后直接长按文件 - 发送 - 导入到R记账。</string>
     <string name="import_bill_tip_xxjz">按账户名识别类型和图标，确认导入时按原名创建缺少的账户。</string>
     <string name="import_lch">小星记账.lch</string>
     <string name="import_button_lch">选择 .lch 文件</string>
@@ -1517,14 +1517,14 @@ Documents/一点记/数据备份
     <string name="m3_sys_motion_easing_standard">cubic-bezier(0.2, 0, 0, 1)</string>
     <string name="m3_sys_motion_easing_standard_accelerate">cubic-bezier(0.3, 0, 1, 1)</string>
     <string name="m3_sys_motion_easing_standard_decelerate">cubic-bezier(0, 0, 0, 1)</string>
-    <string name="main_hook">"因多次检测到您的非法破解行为，您已被禁止使用一点记。
+    <string name="main_hook">"因多次检测到您的非法破解行为，您已被禁止使用R记账。
 
 软件即将自动关闭"</string>
     <string name="main_praise_cancel">暂时不了，谢谢</string>
     <string name="main_praise_feedback">不满意，我要反馈</string>
     <string name="main_praise_like">⭐ 去给个五星好评</string>
     <string name="main_praise_msg">评个分吧</string>
-    <string name="main_praise_msg_sub">感谢您选择用「一点记」记录每一笔生活点滴。如果您有几分钟时间，希望您能在应用商店为我们评分。您的每一个“五星好评”，都是我们持续优化的最大动力！</string>
+    <string name="main_praise_msg_sub">感谢您选择用「R记账」记录每一笔生活点滴。如果您有几分钟时间，希望您能在应用商店为我们评分。您的每一个“五星好评”，都是我们持续优化的最大动力！</string>
     <string name="main_time_title">系统时间异常</string>
     <string name="main_time_verify">当前系统时间%s与实际时间存在偏差，为避免您的记账数据异常，请先检查系统时间设置。</string>
     <string name="material_clock_display_divider">:</string>
@@ -1565,7 +1565,7 @@ Documents/一点记/数据备份
     <string name="menu_recycle">回收站</string>
     <string name="menu_setting">设置</string>
     <string name="menu_theme">切换主题</string>
-    <string name="menu_vip_active">关于一点记</string>
+    <string name="menu_vip_active">关于R记账</string>
     <string name="message_pattern_cleared">Pattern cleared</string>
     <string name="message_pattern_detected">Pattern drawing completed</string>
     <string name="message_pattern_dot_added">Dot added to pattern</string>
@@ -1644,7 +1644,7 @@ Documents/一点记/数据备份
     <string name="mtrl_timepicker_confirm">OK</string>
     <string name="nav_rail_collapsed_a11y_label">Collapsed</string>
     <string name="nav_rail_expanded_a11y_label">Expanded</string>
-    <string name="network_not_connect">当前网络不可用，请允许一点记访问网络</string>
+    <string name="network_not_connect">当前网络不可用，请允许R记账访问网络</string>
     <string name="new_detail_account_title_income">收款账户</string>
     <string name="new_detail_account_title_speeding">付款账户</string>
     <string name="new_detail_copy_success">复制成功，保存可生成新明细</string>
@@ -1706,7 +1706,7 @@ Documents/一点记/数据备份
     <string name="pay_order_create_failure">订单创建失败，请稍后再试或选择支付宝支付</string>
     <string name="pay_query_loading">获取支付结果中，请耐心等待</string>
     <string name="pay_select">支付方式</string>
-    <string name="pay_type_error">无可用的支付方式，请更新一点记最新版本</string>
+    <string name="pay_type_error">无可用的支付方式，请更新R记账最新版本</string>
     <string name="pay_wx">微信支付</string>
     <string name="pay_wx_no_install">您未安装微信，建议您选择支付宝支付</string>
     <string name="pay_wx_no_support">当前版本的微信不支持支付，建议您更新微信或选择支付宝支付</string>
@@ -1779,8 +1779,8 @@ Documents/一点记/数据备份
     <string name="scheme_dialog_auto_not_run">自动记账尚未启动，无法唤起弹窗。请先开启自动记账服务。</string>
     <string name="scheme_doc">URL Scheme 接口文档</string>
     <string name="scheme_error">参数错误</string>
-    <string name="scheme_error_no_open">接口禁止访问，请先在一点记「主页侧边栏-设置-扩展功能」中开启URL Scheme</string>
-    <string name="scheme_sub">允许其他应用通过接口访问一点记</string>
+    <string name="scheme_error_no_open">接口禁止访问，请先在R记账「主页侧边栏-设置-扩展功能」中开启URL Scheme</string>
+    <string name="scheme_sub">允许其他应用通过接口访问R记账</string>
     <string name="scheme_vip">URL Scheme 试用次数已用完，请激活产品后继续使用</string>
     <string name="search_clear_history">清空历史记录</string>
     <string name="search_empty_tip">没有找到匹配的账单</string>
@@ -1824,7 +1824,7 @@ Documents/一点记/数据备份
     <string name="setting_backup_btn_import">恢复数据</string>
     <string name="setting_backup_data_auto">自动管理备份文件</string>
     <string name="setting_backup_data_auto_close_tip">已关闭自动管理，请定期手动清理手机和云盘中的备份文件，避免文件过多影响应用性能。</string>
-    <string name="setting_backup_data_auto_tip">"开启此选项，一点记会在每次备份完成后自动对备份文件夹进行管理：仅保留最近备份的若干份文件，其余的自动删除。
+    <string name="setting_backup_data_auto_tip">"开启此选项，R记账会在每次备份完成后自动对备份文件夹进行管理：仅保留最近备份的若干份文件，其余的自动删除。
 
 自动管理有利于提升性能和节省空间，建议您开启。"</string>
     <string name="setting_backup_device_name">本机名称</string>
@@ -1851,7 +1851,7 @@ Documents/一点记/数据备份
     <string name="setting_backup_get_failure">获取失败，请检查云盘配置信息是否正确，以及网络是否正常连接</string>
     <string name="setting_backup_getting">正在获取密钥</string>
     <string name="setting_backup_guide_msg">尚未开启数据自动备份</string>
-    <string name="setting_backup_guide_msg1">"亲爱的用户，一点记是一款独特的本地记账应用：无需注册与登录，您的所有数据均存储在手机本地，也只掌握在您个人手中。
+    <string name="setting_backup_guide_msg1">"亲爱的用户，R记账是一款独特的本地记账应用：无需注册与登录，您的所有数据均存储在手机本地，也只掌握在您个人手中。
 
 我们提供了安全便捷的【数据备份与恢复】功能，帮助您将记账数据轻松备份在您个人的手机和云盘中，无论是重装应用还是更换手机，您都可以通过本地或云盘中的备份文件来快速恢复数据。
 
@@ -1886,7 +1886,7 @@ Documents/一点记/数据备份
     <string name="setting_backup_quick_sync_sub">适用于多台设备共同记账</string>
     <string name="setting_backup_quick_sync_tip">"如果您需要在多台设备上共同记账，请先配置相同的云盘账号，然后开启快速同步。
 
-开启后，每次进入应用首页，一点记会对比本地与云盘的数据时间戳。如果本地数据更新，会立即执行自动备份；如果云盘数据更新，会询问您是否需要恢复。为了保证数据的连贯性，当您在不同设备上记账时，请务必先确保设备的数据已同步至最新。
+开启后，每次进入应用首页，R记账会对比本地与云盘的数据时间戳。如果本地数据更新，会立即执行自动备份；如果云盘数据更新，会询问您是否需要恢复。为了保证数据的连贯性，当您在不同设备上记账时，请务必先确保设备的数据已同步至最新。
 
 如果您主要在固定设备上记账，无需开启此功能。请问是否现在开启快速同步？"</string>
     <string name="setting_backup_quick_sync_tip_title">快速同步使用须知</string>
@@ -1895,11 +1895,11 @@ Documents/一点记/数据备份
 
 云盘快速同步不受时间间隔限制。"</string>
     <string name="setting_backup_time_value">%d小时</string>
-    <string name="setting_backup_upgrade_jgy">一点记现已接入阿里云盘，容量大，限制少！可以点击下方账号进行切换哦~</string>
+    <string name="setting_backup_upgrade_jgy">R记账现已接入阿里云盘，容量大，限制少！可以点击下方账号进行切换哦~</string>
     <string name="setting_backup_uploading">正在上传文件</string>
     <string name="setting_backup_version_no_support">"所选备份文件版本为%1$s，高于当前应用版本%2$s，无法进行恢复。
 
-请先更新一点记至%1$s及以上版本。"</string>
+请先更新R记账至%1$s及以上版本。"</string>
     <string name="setting_backup_version_no_support_title">版本不兼容</string>
     <string name="setting_backup_web_auto_error_tip">云盘配置信息为空，关闭云盘自动备份</string>
     <string name="setting_backup_web_export_success">备份完成</string>
@@ -1963,13 +1963,13 @@ Documents/一点记/数据备份
     <string name="setting_export_element_dialog">需要导出的字段</string>
     <string name="setting_export_element_tip">"您可以自定义勾选需要导出的字段，让账单内仅包含您需要的数据。该配置对「长按明细 - 批量操作 - 导出」同样生效。
 
-请注意：若您希望导出的账单能够通过「账单导入」功能重新导回一点记，请在导出时勾选全部字段。未包含完整字段的账单仅适用于浏览与对账，不支持导入操作。"</string>
+请注意：若您希望导出的账单能够通过「账单导入」功能重新导回R记账，请在导出时勾选全部字段。未包含完整字段的账单仅适用于浏览与对账，不支持导入操作。"</string>
     <string name="setting_export_export">账单导出</string>
     <string name="setting_export_failure">导出失败，请检查权限是否授予或手机存储空间是否足够</string>
     <string name="setting_export_failure_count">导出失败，可导出的明细数量为 0（仅支持导出支出、收入、转账、借贷明细）</string>
     <string name="setting_export_image">账单图片</string>
     <string name="setting_export_image_tip">注意：该操作会使导出过程变得非常缓慢，非必要不建议开启。图片嵌入Excel后会被压缩，仅适用于预览，若需原图请选择导出至Zip文件。</string>
-    <string name="setting_export_image_tip2">Zip文件导出路径：手机存储/Documents/一点记/账单导出/</string>
+    <string name="setting_export_image_tip2">Zip文件导出路径：手机存储/Documents/R记账/账单导出/</string>
     <string name="setting_export_import">账单导入</string>
     <string name="setting_export_permission_tip">由于要将数据导出至外部存储，请您授予应用文件读写权限。</string>
     <string name="setting_export_setting">高级设置</string>
@@ -2007,15 +2007,15 @@ Documents/一点记/数据备份
     <string name="setting_feedback">反馈</string>
     <string name="setting_feedback_coolapk">酷安社区</string>
     <string name="setting_feedback_coolapk_no_install_btn">去官网下载</string>
-    <string name="setting_feedback_coolapk_no_install_msg">"请先安装「酷安」后，再通过此入口进入一点记的产品社区。
+    <string name="setting_feedback_coolapk_no_install_msg">"请先安装「酷安」后，再通过此入口进入R记账的产品社区。
 
-温馨提示：一点记每次版本更新会优先在酷安进行公测。建议您使用浏览器下载官网版本的酷安，不要通过手机应用商店安装（应用商店版本的酷安仅包含社区功能，无法下载应用）"</string>
+温馨提示：R记账每次版本更新会优先在酷安进行公测。建议您使用浏览器下载官网版本的酷安，不要通过手机应用商店安装（应用商店版本的酷安仅包含社区功能，无法下载应用）"</string>
     <string name="setting_feedback_coolapk_no_install_title">尚未安装酷安</string>
     <string name="setting_feedback_coolapk_sub">提交建议、反馈BUG、用户交流</string>
     <string name="setting_feedback_title">请选择反馈渠道</string>
     <string name="setting_feedback_wx">微信公众号</string>
-    <string name="setting_feedback_wx_info">请主动搜索「一点记」公众号</string>
-    <string name="setting_feedback_wx_sub">通过一点记公众号私信反馈</string>
+    <string name="setting_feedback_wx_info">请主动搜索「R记账」公众号</string>
+    <string name="setting_feedback_wx_sub">通过R记账公众号私信反馈</string>
     <string name="setting_finger">指纹解锁</string>
     <string name="setting_finger_success">请问是否继续设置手势密码？如果指纹识别失败可以通过手势解锁哦~</string>
     <string name="setting_font_scale">字体大小</string>
@@ -2028,8 +2028,8 @@ Documents/一点记/数据备份
 请确认【账单导出 - 配置导出的字段】是否为【全部】"</string>
     <string name="setting_import_file_error">请选择 .lch 备份，或 CSV、XLS、XLSX 账单文件</string>
     <string name="setting_import_file_error_csv" formatted="false">%s应为%s文件，请检查是否选择错误</string>
-    <string name="setting_import_label">导入到一点记</string>
-    <string name="setting_import_path_error">获取失败，请尝试在手机【文件管理】中长按账单文件 - 发送 - 导入到一点记</string>
+    <string name="setting_import_label">导入到R记账</string>
+    <string name="setting_import_path_error">获取失败，请尝试在手机【文件管理】中长按账单文件 - 发送 - 导入到R记账</string>
     <string name="setting_import_permission_tip">由于要从外部存储读取备份数据，请您授予应用文件读写权限。</string>
     <string name="setting_importing">正在导入数据</string>
     <string name="setting_income_manage">收入类别管理</string>
@@ -2072,9 +2072,9 @@ Documents/一点记/数据备份
     <string name="setting_notify_create_content">今天还没有记账，别忘记咯！</string>
     <string name="setting_notify_create_sub_title">提醒时间 %s</string>
     <string name="setting_notify_create_time_title">提醒时间</string>
-    <string name="setting_notify_create_tip">"一点记将于每天%s左右进行判断：如果当天没有记录任何明细，将会发出记账提醒通知。
+    <string name="setting_notify_create_tip">"R记账将于每天%s左右进行判断：如果当天没有记录任何明细，将会发出记账提醒通知。
 
-为保证功能正常运行，请确保开启一点记的「通知权限」与「自启动」开关。"</string>
+为保证功能正常运行，请确保开启R记账的「通知权限」与「自启动」开关。"</string>
     <string name="setting_notify_create_title">记账提醒</string>
     <string name="setting_notify_credit">信用账户还款提醒</string>
     <string name="setting_praise_tip">有彩蛋！</string>
@@ -2095,20 +2095,20 @@ Documents/一点记/数据备份
     <string name="setting_select_haptic">数字键盘触感反馈</string>
     <string name="setting_share">推荐给好友</string>
     <string name="setting_share_app_msg">快来试试我发现的宝藏软件！功能完善，界面美观，支付后能自动记账！超级好用哇！</string>
-    <string name="setting_share_app_title">🌟 一点记，推荐！🌟</string>
+    <string name="setting_share_app_title">🌟 R记账，推荐！🌟</string>
     <string name="setting_share_wx_no_install">您未安装微信</string>
     <string name="setting_share_wx_no_install2">未检测到有效的微信版本，请通过微信公众号联系客服</string>
     <string name="setting_shop">商家管理</string>
     <string name="setting_shop_manage_tip">选中分组后，再次点击分组名称可编辑分组。长按商家可拖动排序。</string>
     <string name="setting_shortcut">创建「记一笔」桌面快捷方式</string>
-    <string name="setting_shortcut_failure">创建失败，请先在系统权限设置中允许一点记创建桌面快捷方式。</string>
-    <string name="setting_shortcut_success">已创建，快去桌面上看看吧！（如果未创建成功，请先在系统权限设置中允许一点记创建桌面快捷方式）</string>
+    <string name="setting_shortcut_failure">创建失败，请先在系统权限设置中允许R记账创建桌面快捷方式。</string>
+    <string name="setting_shortcut_success">已创建，快去桌面上看看吧！（如果未创建成功，请先在系统权限设置中允许R记账创建桌面快捷方式）</string>
     <string name="setting_speeding_manage">支出类别管理</string>
     <string name="setting_speeding_manage_tip">选中大类后，再次点击大类名称可编辑大类。长按类别可拖动排序。</string>
     <string name="setting_style">深色模式</string>
     <string name="setting_surprise">哇~ 是一个彩蛋！</string>
     <string name="setting_surprise_btn">哈哈，好评鼓励</string>
-    <string name="setting_surprise_msg">非常感谢您愿意好评鼓励我们，一点记一定会越来越棒的！作为回报，我们为您免费解锁了「桌面小组件设置」功能，并额外赠送您20次自动记账免费体验次数！</string>
+    <string name="setting_surprise_msg">非常感谢您愿意好评鼓励我们，R记账一定会越来越棒的！作为回报，我们为您免费解锁了「桌面小组件设置」功能，并额外赠送您20次自动记账免费体验次数！</string>
     <string name="setting_system_manage">系统类别管理</string>
     <string name="setting_tag">标签管理</string>
     <string name="setting_tag_manage_tip">选中分组后，再次点击分组名称可编辑分组。长按标签可拖动排序。</string>
@@ -2131,7 +2131,7 @@ Documents/一点记/数据备份
     <string name="setting_update_btn_update">去应用商店更新</string>
     <string name="setting_update_title">新版本%s发布啦！</string>
     <string name="setting_version">当前版本</string>
-    <string name="setting_version_name" formatted="false">一点记 · OenTap %s (%d)</string>
+    <string name="setting_version_name" formatted="false">R记账 %s (%d)</string>
     <string name="setting_voice">语音记账</string>
     <string name="setting_voice_remark">将语音内容作为默认备注</string>
     <string name="setting_week_start">每周起始日</string>
@@ -2214,7 +2214,7 @@ Documents/一点记/数据备份
     <string name="transfer">转账</string>
     <string name="tue">二</string>
     <string name="user_agreement">用户协议</string>
-    <string name="user_name_empty">一点记用户</string>
+    <string name="user_name_empty">R记账用户</string>
     <string name="user_name_normal">亲爱的用户</string>
     <string name="user_use_day">已陪伴%d天</string>
     <string name="vip_account_balance_notify_enter">账户主页 - 点击具体账户 - 右上角菜单 - 余额提醒</string>
@@ -2244,11 +2244,11 @@ Documents/一点记/数据备份
     <string name="vip_active_failure2">激活失败，密钥与当前设备不匹配</string>
     <string name="vip_active_failure3">激活失败，该密钥对应的激活订单无效。如有疑问，请联系人工客服寻求帮助。</string>
     <string name="vip_active_failure4">激活失败，该密钥不属于当前设备</string>
-    <string name="vip_active_failure5">激活失败，该密钥不支持在当前版本使用，请更新一点记至最新版本</string>
+    <string name="vip_active_failure5">激活失败，该密钥不支持在当前版本使用，请更新R记账至最新版本</string>
     <string name="vip_active_failure6">激活失败，该密钥已过有效期</string>
     <string name="vip_active_failure6_time">"激活失败，该密钥已过有效期
 到期时间：%s"</string>
-    <string name="vip_active_failure7">激活失败，请在系统隐私设置中允许一点记获取设备虚拟身份标识，并重启应用</string>
+    <string name="vip_active_failure7">激活失败，请在系统隐私设置中允许R记账获取设备虚拟身份标识，并重启应用</string>
     <string name="vip_active_failure8">激活失败，该密钥不属于当前账号</string>
     <string name="vip_active_failure8_ali">当前密钥绑定的是支付宝账号哦！请授权您的支付宝账号进行校验。</string>
     <string name="vip_active_failure8_ali_btn">授权支付宝</string>
@@ -2336,8 +2336,8 @@ Documents/一点记/数据备份
     <string name="vip_device">当前设备：%s</string>
     <string name="vip_device_no_match_btn">查看升级方案</string>
     <string name="vip_dialog_btn">立即激活</string>
-    <string name="vip_dialog_tip">极致体验一触即达，快来激活一点记吧！</string>
-    <string name="vip_dialog_tip_count">您的试用已结束，快来激活一点记吧！</string>
+    <string name="vip_dialog_tip">极致体验一触即达，快来激活R记账吧！</string>
+    <string name="vip_dialog_tip_count">您的试用已结束，快来激活R记账吧！</string>
     <string name="vip_feature_count">激活畅享高级功能</string>
     <string name="vip_feature_setting">功能管理</string>
     <string name="vip_feature_setting_enter">主页侧边栏 - 设置 - 主题与显示 - 功能开关</string>
@@ -2416,7 +2416,7 @@ Documents/一点记/数据备份
     <string name="vip_login_ali_time_out">您的支付宝授权已过期，请重新授权</string>
     <string name="vip_login_go">立即绑定</string>
     <string name="vip_login_manage">注销账号</string>
-    <string name="vip_login_manage_msg">"即将在一点记内清除您的授权账号信息。如果您后续不再使用一点记，可在微信/支付宝APP的授权管理中解除对一点记的登录授权。
+    <string name="vip_login_manage_msg">"即将在R记账内清除您的授权账号信息。如果您后续不再使用R记账，可在微信/支付宝APP的授权管理中解除对R记账的登录授权。
 
 您的记账数据依旧存放在应用内，卸载应用后数据将一并清除。如果您备份过数据，可自行决定是否在本地Documents文件夹和您的云盘中删除备份文件。"</string>
     <string name="vip_login_manage_tip">已注销账号信息</string>
@@ -2434,7 +2434,7 @@ Documents/一点记/数据备份
     <string name="vip_pay">去支付</string>
     <string name="vip_pay_success_msg">恭喜您获得一个专属产品密钥，请妥善保管，未来可使用该密钥直接激活产品~</string>
     <string name="vip_pay_success_title">激活成功！</string>
-    <string name="vip_permission_tip_oaid">请先在系统隐私设置中允许一点记获取设备OAID，并重启应用后再试</string>
+    <string name="vip_permission_tip_oaid">请先在系统隐私设置中允许R记账获取设备OAID，并重启应用后再试</string>
     <string name="vip_reconciliation_msg">"交易明细核对标记，轻松找出错记漏记
 
 未激活用户可免费试用%d次对账操作"</string>
@@ -2462,7 +2462,7 @@ Documents/一点记/数据备份
 
 删除操作不影响密钥有效性，依旧可使用该密钥重新激活产品。"</string>
     <string name="vip_scheme_enter">主页侧边栏 - 设置 - 扩展功能</string>
-    <string name="vip_scheme_msg">"通过URL Scheme接口访问一点记
+    <string name="vip_scheme_msg">"通过URL Scheme接口访问R记账
 
 未激活用户可免费试用%d次接口调用"</string>
     <string name="vip_secret_hint">请粘贴您的产品密钥</string>

@@ -21,7 +21,7 @@ import com.oentap.ledger.auto.parser.PageDetector
 import com.oentap.ledger.auto.parser.PageText
 
 /**
- * 一点记自动记账无障碍服务。
+ * R记账自动记账无障碍服务。
  *
  * 流程：
  * 1. 只监听 AutoSourceConfig 里勾选的包名（微信/支付宝/云闪付/…），由 serviceInfo.packageNames 限定；

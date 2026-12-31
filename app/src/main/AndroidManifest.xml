@@ -309,7 +309,7 @@
         <activity android:name="com.oentap.ledger.scheme.DetailTemplateCreateActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/template_add_title" />
         <activity android:name="com.oentap.ledger.scheme.QuickEntryActivity" android:exported="false" android:screenOrientation="portrait" android:label="@string/home_sum" />
         <activity android:name="com.oentap.ledger.scheme.SchemeActivity" android:exported="false" android:screenOrientation="portrait" />
-        <!-- 一点记的记账和确认面板链接，兼容已配置的旧快捷指令。 -->
+        <!-- R记账的记账和确认面板链接，兼容已配置的旧快捷指令。 -->
         <activity
             android:name="com.oentap.ledger.scheme.SchemeEntryActivity"
             android:exported="true"

@@ -150,7 +150,7 @@ object AutoStarter {
         val settings = AutoSettings.get(activity)
         if (!settings.enabled || !settings.checkOnLaunch) return
         if (isAccessibilityServiceOn(activity)) return
-        activity.showLedgerMessage("无障碍服务已关闭", "在无障碍设置中开启「一点记-自动记账」，即可继续识别账单页面。",
+        activity.showLedgerMessage("无障碍服务已关闭", "在无障碍设置中开启「R记账-自动记账」，即可继续识别账单页面。",
             activity.getText(R.string.auto_permission_auto_go), other = "不再提醒",
             onOther = { settings.checkOnLaunch = false }) { openAccessibilitySettings(activity) }
     }

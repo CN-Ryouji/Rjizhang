@@ -84,8 +84,8 @@ class SettingActivity : GlassPage() {
                 Card(group) {
                     ArrowPreference(title = "扩展功能", startAction = { MenuGlyph(R.drawable.ot_grid, slate) },
                         onClick = { open(MoreSettingActivity::class.java) })
-                    ArrowPreference(title = "关于一点记", startAction = { MenuGlyph(R.drawable.ot_info, blue) },
-                        summary = "OenTap  " + BuildConfig.VERSION_NAME,
+                    ArrowPreference(title = "关于R记账", startAction = { MenuGlyph(R.drawable.ot_info, blue) },
+                        summary = "R记账  " + BuildConfig.VERSION_NAME,
                         onClick = { open(AboutActivity::class.java) })
                 }
             }
